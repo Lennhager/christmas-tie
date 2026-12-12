@@ -1,0 +1,6 @@
+# PlatformIO build output and downloaded libraries
+.pio/
+
+# VS Code: machine-specific, except the recommended extensions list
+.vscode/*
+!.vscode/extensions.json
