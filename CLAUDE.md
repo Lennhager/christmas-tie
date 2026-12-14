@@ -34,14 +34,14 @@ If upload fails: hold BOOT, tap RST, release BOOT, retry.
 
 | Part | Details |
 |---|---|
-| MCU | ESP32-S3 SuperMini, 4 MB flash, native USB-C. Spare: ESP32-C3 SuperMini |
+| MCU | Waveshare ESP32-S3-Zero (ESP32-S3, 4 MB flash, native USB-C). Onboard WS2812 on GPIO21, data straight from the GPIO, no level shifter, colour order **RGB** (tested). Replaced the ESP32-S3 SuperMini. Spare: ESP32-C3 SuperMini |
 | Charger + boost | Adafruit PowerBoost 1000C: 5.2 V out, ~1 A, load sharing, Micro-USB charging |
 | Battery | EEMB LP103454 LiPo, 3.7 V 2000 mAh, JST-PH 2.0. Expected runtime 2.5–3 h |
 | LEDs | WS2812D-F5 (5 mm through-hole), ~22–25 pcs, threaded through the fabric |
 | Level shifter | 74AHCT125N powered from 5 V, shifts LED data 3.3 V → 5 V |
 | Amp | MAX98357A I2S class-D, powered from 5 V, GAIN unconnected (9 dB) |
 | Speaker | Flat ø23 mm, 8 Ω 1 W |
-| Diode | 1N5819 Schottky between boost 5 V and SuperMini 5V pin |
+| Diode | 1N5819 Schottky between boost 5 V and the board's 5V pin |
 | Capacitors | 1000 µF 6.3 V at boost output and at first LED; 100 nF at every 4th–5th LED (more if flicker) |
 | Resistor | 330 Ω in series with LED data, right after the 74AHCT125 |
 | Switch | Slide switch between PowerBoost EN and GND |
@@ -56,18 +56,18 @@ LiPo ──JST-PH──> PowerBoost 1000C
                    └─ 5.2 V out
                         ├─> LED chain + 74AHCT125 VCC
                         ├─> MAX98357A VIN
-                        └─> 1N5819 (anode) ──(cathode)──> SuperMini 5V pin
+                        └─> 1N5819 (anode) ──(cathode)──> S3-Zero 5V pin
 All grounds common.
 ```
 
 Rules:
 
-- **Boost OFF (switch closed) whenever the SuperMini is connected to a PC over USB.**
+- **Boost OFF (switch closed) whenever the S3-Zero is connected to a PC over USB.**
 - **LEDs capped at 500 mA** with `FastLED.setMaxPowerInVoltsAndMilliamps(5, 500)`. Don't
   raise it much: ESP32 + WiFi (100–250 mA peaks) and the amp share the same ~1 A.
 - **USB alone does not power the LEDs or the amp.** The 1N5819 blocks current from the
-  SuperMini 5V pin back to the 5 V rail. To test LEDs on USB, disconnect the PowerBoost
-  output and temporarily feed the rail from the SuperMini 5V pin.
+  board's 5V pin back to the 5 V rail. To test LEDs on USB, disconnect the PowerBoost
+  output and temporarily feed the rail from the board's 5V pin.
 - **Never wire LBO straight to a GPIO.** It is pulled up to battery voltage (up to
   4.2 V) and the ESP32-S3 input limit is about 3.6 V. Proposed: small-signal diode (e.g.
   1N4148), anode to GPIO8, cathode to LBO, with `INPUT_PULLUP`. LBO goes low below ~3.2 V.
@@ -88,7 +88,7 @@ Rules:
 Female housing (sockets) on the box pigtail because that side is powered; male housing
 (pins) on the tie cable.
 
-## Pin map (ESP32-S3 SuperMini, proposed)
+## Pin map (ESP32-S3-Zero, proposed)
 
 | GPIO | Function |
 |---|---|
@@ -98,7 +98,8 @@ Female housing (sockets) on the box pigtail because that side is powered; male h
 | 7 | I2S DOUT → MAX98357A DIN |
 | 8 | PowerBoost LBO via diode (input, low = battery low), optional |
 
-- Avoid strapping pins: GPIO0, 3, 45, 46.
+- Avoid strapping pins: GPIO0, 3, 45, 46. GPIO21 is taken by the onboard LED.
+- Check that GPIO4–8 are on the S3-Zero headers before soldering.
 - 74AHCT125: 1OE → GND, inputs 2A–4A → GND, unused OE pins → VCC or GND.
 
 ## LED chain
@@ -151,12 +152,16 @@ Conventions:
 
 ## Status
 
-- 2026-12-12: LED test sketch (moving rainbow, 25 LEDs, GPIO4) in place. Not yet tested
-  on hardware.
+- 2026-12-12: LED test sketch (moving rainbow, 25 LEDs, GPIO4) built. Not tested on hardware.
+- 2026-12-14: Switched to the S3-Zero. `main.cpp` is now an onboard LED test (GPIO21:
+  red, green, blue, white, 1 s each, with serial output).
+- 2026-12-14: Onboard LED test works: FastLED, build and upload OK. Onboard LED is RGB
+  order; sketch updated to RGB (not yet re-flashed).
 
 ## Open questions
 
-- LED colour order, GRB or RGB? Check with the rainbow test: the first LED should go red →
+- WS2812D-F5 colour order, GRB or RGB? (The onboard LED being RGB says nothing about
+  these.) Check with the rainbow test: the first LED should go red →
   yellow → green → blue. If red is followed by purple, red and green are swapped.
 - Final LED count and chain order after threading through the fabric.
 - Which melodies (Jingle Bells, Rudolph the Red-Nosed Reindeer, We Wish You a Merry
