@@ -183,7 +183,8 @@ sparkling star, effects synced to the melody.
 PlatformIO, Arduino framework. Build config is in `platformio.ini` (env `supermini`).
 
 - Last built with: platform espressif32 9.0.0, Arduino core 4.0.0 (ESP-IDF 6.1.1),
-  FastLED 3.10.10. Versions are not pinned in `platformio.ini`.
+  FastLED 3.10.10. Platform and FastLED are locked to these in
+  `platformio.ini`; platform 9.0.0 brings core 4.0.0.
 - This is newer than the core 2.x that most online examples target. For audio, use the
   core's `ESP_I2S` library; the old `driver/i2s.h` API is not in this core.
 - Include `<Arduino.h>` explicitly; FastLED no longer pulls it in.
@@ -252,7 +253,7 @@ Code:
 2. [done] Audio: synthesized melody over I2S first; consider WAV/MP3 from LittleFS later.
 3. Phone control over Bluetooth LE (Anton has an Android phone; BLE leaves the phone's internet alone):
    a. [done] Text commands over the UART service, tested with Adafruit's Bluefruit Connect app.
-   b. [published, not tested with the tie] Web Bluetooth page for Chrome on GitHub Pages, installable and working offline: songs,
+   b. [done] Web Bluetooth page for Chrome on GitHub Pages, installable and working offline: songs,
       pattern, volume, brightness, lights on/off.
 4. Optional: low-battery warning (e.g. dim red blink on the star), lights synced to music.
 
@@ -261,9 +262,10 @@ Code:
 **Now (2026-12-17):** all 30 LEDs work in the chain test, on USB power. Power work waits for
 the 1000C. Amp and speaker work on USB power, also together with the LED walk. The long
 cable and both connectors are wired, and the speaker test still runs fine through them.
-The capacitors in the tie are fitted. Bluetooth works with Bluefruit Connect. Next: upload the
-firmware with the page commands, then test the published page in Chrome on the phone. Left in the tie: nose button (later).
-Not recorded as tested yet: PowerBoost/battery, nose button, phone page with the real tie.
+The capacitors in the tie are fitted. The phone page
+on GitHub Pages controls the tie from Anton's phone. Next: wire and test the nose button.
+Left in the tie: nose button (later).
+Not recorded as tested yet: PowerBoost/battery, nose button.
 
 Log:
 
@@ -314,6 +316,8 @@ Log:
   with new commands on the tie: `b` brightness, `l<n>` pattern, `o0`/`o1`, `s` state. Firmware
   built, not uploaded. Page tested against a simulated tie in the browser only.
 - 2026-12-17: Project pushed to GitHub (public) and the phone page published on GitHub Pages.
+- 2026-12-17: Firmware with the page commands uploaded; the new commands answer over serial.
+- 2026-12-17: Anton tested the phone page with the real tie: works.
 - 2026-12-17: Decided: first box without battery, powered by a power bank. Box and lid designed in
   CadQuery. No collisions in the model, and it slices without errors for the X1 Carbon. Not printed
   yet. S3-Zero position given by Anton: 3 empty hole rows above its pins (USB-C pointing left), no
@@ -333,5 +337,3 @@ Log:
 - More melodies than Jingle Bells and We Wish You a Merry Christmas? Synthesized, as note
   lists in `audio.cpp`. Rudolph is under copyright: Anton would enter the notes from sheet music.
 - Bluetooth PIN? Now anyone nearby can connect when no phone is connected.
-- Pin platform and library versions? The LED test works now, and the flash fix depends on
-  FastLED 3.10.10 internals, so pinning before the deadline is recommended.
