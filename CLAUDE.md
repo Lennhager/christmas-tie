@@ -27,6 +27,7 @@ the trouser pocket, with an ~80 cm cable up to the tie.
 | Build | `pio run` |
 | Upload (ask first) | `pio run -t upload` |
 | Serial monitor | `pio device monitor` |
+| Rebuild the 3D-printed box | `~/.venvs/cad/Scripts/python.exe hardware/box/box.py` |
 
 If upload fails: hold BOOT, tap RST, release BOOT, retry.
 
@@ -111,6 +112,22 @@ pressed. Use two diagonal pins.
 Button functions: short press = play next song, or stop if one is playing; hold 1 s = next
 light pattern; five quick presses = secret party mode (Carol of the Bells, speeding up, with
 fast rainbow lights). Volume and the rest on the phone.
+
+## Box
+
+Version 1 has no battery: the S3-Zero's USB-C goes to a power bank. `hardware/box/box.py`
+(CadQuery, in its own environment `~/.venvs/cad`) writes `base.stl`, `lid.stl`, `test_ring.stl`
+(the top 9.5 mm of the box, to test lid, switch and screws) and `box.step` for Fusion.
+Outside 77.5 x 45.6 x 26.5 mm.
+
+- Everything sits on one Electrokit 40x60 prototype board (61 x 40.6 mm, ø2.5 mm holes 55.9 x
+  35.6 mm apart), wires underneath (3 mm free). The S3-Zero is at one end, in pin sockets.
+- The board slides under two tabs at the USB end and drops onto two pegs. The lid hooks in at the
+  USB end and has two M3 screws at the cable end. Both cables leave next to the switch and are
+  zip-tied to a block inside. The connectors hang outside.
+- Slide switch: Electrokit 41035350 (SS12D01), 8.7 x 3.7 x 3.6 mm, no screw holes. It slides into a
+  slot in the end wall and the lid keeps it there. Its drawing gives no current rating, so don't
+  run the 5 V supply through it.
 
 ## Pin map (ESP32-S3-Zero)
 
@@ -235,7 +252,7 @@ Code:
 2. [done] Audio: synthesized melody over I2S first; consider WAV/MP3 from LittleFS later.
 3. Phone control over Bluetooth LE (Anton has an Android phone; BLE leaves the phone's internet alone):
    a. [done] Text commands over the UART service, tested with Adafruit's Bluefruit Connect app.
-   b. [written, not published] Web Bluetooth page for Chrome on GitHub Pages, installable and working offline: songs,
+   b. [published, not tested with the tie] Web Bluetooth page for Chrome on GitHub Pages, installable and working offline: songs,
       pattern, volume, brightness, lights on/off.
 4. Optional: low-battery warning (e.g. dim red blink on the star), lights synced to music.
 
@@ -245,8 +262,7 @@ Code:
 the 1000C. Amp and speaker work on USB power, also together with the LED walk. The long
 cable and both connectors are wired, and the speaker test still runs fine through them.
 The capacitors in the tie are fitted. Bluetooth works with Bluefruit Connect. Next: upload the
-firmware with the page commands, test the page in Chrome on the laptop, then publish it on
-GitHub Pages and test it on the phone. Left in the tie: nose button (later).
+firmware with the page commands, then test the published page in Chrome on the phone. Left in the tie: nose button (later).
 Not recorded as tested yet: PowerBoost/battery, nose button, phone page with the real tie.
 
 Log:
@@ -297,9 +313,18 @@ Log:
 - 2026-12-17: Bluetooth works from the phone with Bluefruit Connect. Phone page written in `web/`,
   with new commands on the tie: `b` brightness, `l<n>` pattern, `o0`/`o1`, `s` state. Firmware
   built, not uploaded. Page tested against a simulated tie in the browser only.
+- 2026-12-17: Project pushed to GitHub (public) and the phone page published on GitHub Pages.
+- 2026-12-17: Decided: first box without battery, powered by a power bank. Box and lid designed in
+  CadQuery. No collisions in the model, and it slices without errors for the X1 Carbon. Not printed
+  yet. The S3-Zero's position and height on the board are assumed, see Open questions.
 
 ## Open questions
 
+- Box, to measure before printing `base.stl` (numbers at the top of `box.py`): S3-Zero position on the
+  board (`FREE_ROWS_ABOVE`, `FREE_COLUMNS`), height to the top of the USB-C shell (`USB_TOP`), switch
+  knob length, screw size. Are the two mounting holes at the cable end free for the lid's legs?
+- On/off switch without the PowerBoost: proposed GPIO10 to GND, and the firmware turns everything off.
+  Later the same switch goes between EN and GND.
 - Does the 16 mm button disc suit the printed nose, and is there room behind it for the holder
   (28 mm wide, 7 mm thick) next to the speaker?
 - `LED_MAP` in `leds.cpp` splits the antlers at x = 50. Does that match the printed tie? (Bulb
