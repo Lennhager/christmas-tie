@@ -118,10 +118,10 @@ fast rainbow lights). Volume and the rest on the phone.
 Version 1 has no battery: the S3-Zero's USB-C goes to a power bank. `hardware/box/box.py`
 (CadQuery, in its own environment `~/.venvs/cad`) writes `base.stl`, `lid.stl`, `test_ring.stl`
 (the top 9.5 mm of the box, to test lid, switch and screws) and `box.step` for Fusion.
-Outside 77.5 x 45.6 x 26.5 mm.
+Outside 77.5 x 45.6 x 27.9 mm.
 
 - Everything sits on one Electrokit 40x60 prototype board (61 x 40.6 mm, ø2.5 mm holes 55.9 x
-  35.6 mm apart), wires underneath (3 mm free). The S3-Zero is at one end, in pin sockets.
+  35.6 mm apart), wires underneath (they reach about 3 mm down, 4 mm free). The S3-Zero is at one end, in pin sockets.
 - The board slides under two tabs at the USB end and drops onto two pegs. The lid hooks in at the
   USB end and has two M3 screws at the cable end. Both cables leave next to the switch and are
   zip-tied to a block inside. The connectors hang outside.
@@ -316,13 +316,14 @@ Log:
 - 2026-12-17: Project pushed to GitHub (public) and the phone page published on GitHub Pages.
 - 2026-12-17: Decided: first box without battery, powered by a power bank. Box and lid designed in
   CadQuery. No collisions in the model, and it slices without errors for the X1 Carbon. Not printed
-  yet. The S3-Zero's position and height on the board are assumed, see Open questions.
+  yet. S3-Zero position given by Anton: 3 empty hole rows above its pins (USB-C pointing left), no
+  empty columns before them. All four mounting holes are free. Screws: countersunk M3x10.
+- 2026-12-17: USB-C height read from a photo: 15.6 mm above the board (the opening allows 1 mm error).
+  More room under the board (4 mm). Ready to print: test ring and lid first, then the base.
 
 ## Open questions
 
-- Box, to measure before printing `base.stl` (numbers at the top of `box.py`): S3-Zero position on the
-  board (`FREE_ROWS_ABOVE`, `FREE_COLUMNS`), height to the top of the USB-C shell (`USB_TOP`), switch
-  knob length, screw size. Are the two mounting holes at the cable end free for the lid's legs?
+- Box: the switch knob length is assumed (3 mm). Does the knob stick out enough in the test ring?
 - On/off switch without the PowerBoost: proposed GPIO10 to GND, and the firmware turns everything off.
   Later the same switch goes between EN and GND.
 - Does the 16 mm button disc suit the printed nose, and is there room behind it for the holder
