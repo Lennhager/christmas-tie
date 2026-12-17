@@ -2,7 +2,7 @@
 
 Black satin tie with a printed cartoon reindeer. Real LEDs light up at the printed
 bulbs on the antlers and the star (none on the nose); a small speaker behind the face plays
-Christmas melodies. Controlled from a phone over WiFi. The electronics sit in a box in
+Christmas melodies. Controlled from a phone over Bluetooth LE. The electronics sit in a box in
 the trouser pocket, with an ~80 cm cable up to the tie.
 
 **Deadline: must work on 24 December 2026.** Prefer simple and robust over clever.
@@ -45,6 +45,7 @@ If upload fails: hold BOOT, tap RST, release BOOT, retry.
 | Capacitors | 1000 µF 6.3 V at boost output and at first LED; 100 nF at every 4th–5th LED (more if flicker) |
 | Resistor | 330 Ω in series with LED data, right after the 74AHCT125 |
 | Switch | Slide switch between PowerBoost EN and GND |
+| Nose button | Tactile switch 6x6x4.3 mm, Electrokit 41024347, 0.23 mm travel, 1.6 N. In a 3D-printed holder behind the uncut satin, see `hardware/nose_button/` |
 | Wire | 0.14 mm² stranded: red +5 V, black GND, yellow data, white/blue speaker. Twist data with GND; twist the speaker pair |
 
 ## Power
@@ -52,7 +53,7 @@ If upload fails: hold BOOT, tap RST, release BOOT, retry.
 ```
 LiPo ──JST-PH──> PowerBoost 1000C
                    │  EN ── slide switch ── GND   (switch closed = OFF)
-                   │  LBO (low battery) ──> GPIO8, optional, see rules
+                   │  LBO (low battery) ──> GPIO5, optional, see rules
                    └─ 5.2 V out
                         ├─> LED chain + 74AHCT125 VCC
                         ├─> MAX98357A VIN
@@ -68,9 +69,12 @@ Rules:
 - **USB alone does not power the LEDs or the amp.** The 1N5819 blocks current from the
   board's 5V pin back to the 5 V rail. To test LEDs on USB, disconnect the PowerBoost
   output and temporarily feed the rail from the board's 5V pin.
+- **Until the 1000C arrives, everything runs this way from the S3-Zero's USB-C port**
+  (PC, or a power bank as fallback). Keep the LEDs at 300 mA on a PC port. Many power banks
+  switch off at low load, so test the chosen one for at least 30 min.
 - **Never wire LBO straight to a GPIO.** It is pulled up to battery voltage (up to
   4.2 V) and the ESP32-S3 input limit is about 3.6 V. Proposed: small-signal diode (e.g.
-  1N4148), anode to GPIO8, cathode to LBO, with `INPUT_PULLUP`. LBO goes low below ~3.2 V.
+  1N4148), anode to GPIO5, cathode to LBO, with `INPUT_PULLUP`. LBO goes low below ~3.2 V.
 - **Check battery plug polarity with a multimeter before first connection.** JST-PH
   polarity is not standardised between battery brands.
 - The PowerBoost has no low-load shutdown, so no keep-alive load is needed.
@@ -78,39 +82,57 @@ Rules:
   S3-Zero's USB-C. The 1000 Basic cannot charge it; that needs a separate LiPo charger,
   with the battery unplugged from the PowerBoost.
 
-## Box ↔ tie connector (JST-SM 5-pin)
+## Box ↔ tie connectors (2 × JST-SM 5-pin)
 
-| Pin | Signal |
-|---|---|
-| 1 | +5 V |
-| 2 | GND |
-| 3 | LED data (after 74AHCT125 + 330 Ω) |
-| 4 | Speaker + |
-| 5 | Speaker − |
+| Pin | A: power + LEDs | B: speaker + nose |
+|---|---|---|
+| 1 | +5 V | Speaker + |
+| 2 | +5 V | Speaker − |
+| 3 | GND | GND (button only) |
+| 4 | GND | Button |
+| 5 | LED data (after 74AHCT125 + 330 Ω) | Spare |
 
-Female housing (sockets) on the box pigtail because that side is powered; male housing
-(pins) on the tie cable.
+- **The housings are swapped between A and B so they cannot be mixed up.** A: female
+  (sockets) on the box, male (pins) on the tie. B: male on the box, female on the tie.
+- +5 V and GND are doubled for redundancy: one broken wire does not stop the tie.
+- Twist: LED data with one A GND, speaker + with −, button with B GND.
+- Keep the B GND separate from the LED GND inside the tie; they meet in the box.
+- Switch the power off before plugging or unplugging A.
 
-## Pin map (ESP32-S3-Zero, proposed)
+Nose button: normally open, between the button wire and B GND. In the box: 1 kΩ in series
+to GPIO6, and 100 nF from GPIO6 to GND (static and noise from the 80 cm cable). Uses
+`INPUT_PULLUP`, so pressed = LOW. Debounce in software as well.
+
+Printed holder: `hardware/nose_button/nose_button.py <disc diameter>` writes `holder.stl` (the
+switch is sunk into it) and `disc.stl` (flat disc on the plunger, 0.5 mm in front of the holder).
+Default 16 mm, minimum 14 mm. Don't stretch the satin over the disc, or the button may stay
+pressed. Use two diagonal pins.
+
+Button functions: short press = play next song, or stop if one is playing; hold 1 s = next
+light pattern; five quick presses = secret party mode (Carol of the Bells, speeding up, with
+fast rainbow lights). Volume and the rest on the phone.
+
+## Pin map (ESP32-S3-Zero)
 
 | GPIO | Function |
 |---|---|
 | 4 | LED data → 74AHCT125 4A (pin 12); 4Y (pin 11) → 330 Ω → first LED DIN |
-| 5 | I2S BCLK → MAX98357A BCLK |
-| 6 | I2S LRCLK/WS → MAX98357A LRC |
+| 5 | PowerBoost LBO via diode (input, low = battery low), optional, not wired |
+| 6 | Nose button via 1 kΩ (`INPUT_PULLUP`, low = pressed), not wired |
 | 7 | I2S DOUT → MAX98357A DIN |
-| 8 | PowerBoost LBO via diode (input, low = battery low), optional |
+| 8 | I2S BCLK → MAX98357A BCLK |
+| 9 | I2S LRCLK/WS → MAX98357A LRC |
 
 - Avoid strapping pins: GPIO0, 3, 45, 46. GPIO21 is taken by the onboard LED.
-- Check that GPIO4–8 are on the S3-Zero headers before soldering.
+- GPIO4, 7, 8 and 9 are as wired (2026-12-17).
 - 74AHCT125 uses buffer 4: 4OE (pin 13) → GND. Unused buffers 1–3: A inputs (pins 2, 5,
   9) → GND, OE pins (1, 4, 10) → VCC.
 
 ## LED chain
 
 30 LEDs: 1 on the star, 29 on the antlers. The cable enters at the top, under the tie
-knot, so the chain starts at the **star (index 0)** and zigzags downwards. There is no LED
-on the nose.
+knot, so the chain starts at the **star (index 0)** and zigzags downwards. No chain LED
+sits on the nose; the nose is a push button. Decided: **no LED in the nose**.
 
 Order as wired, read from the walk test video of 2026-12-16. x: 0 = leftmost LED,
 100 = rightmost; y: 0 = star, 100 = lowest LED (tie seen from the front, +-2 or so). The
@@ -149,6 +171,10 @@ PlatformIO, Arduino framework. Build config is in `platformio.ini` (env `supermi
   core's `ESP_I2S` library; the old `driver/i2s.h` API is not in this core.
 - Include `<Arduino.h>` explicitly; FastLED no longer pulls it in.
 - FastLED drives the WS2812 chain through RMT here, which leaves I2S free for audio.
+- The MAX98357A only accepts 8, 16, 32, 44.1, 48, 88.2 and 96 kHz (not 22.05 or 24 kHz).
+  We use 44.1 kHz, 16-bit stereo with the same signal on both channels.
+- Cap the volume at 50 % of full scale. Full scale at 9 dB gain is about 1.6 W into 8 ohm
+  (calculated), and the speaker is rated 1 W.
 - FastLED 3.10.10 gives a 30-LED chain on the S3 an RMT buffer of only 48 bits (2 LEDs),
   refilled by interrupt. A late refill resends old bits, so LED N briefly shows the colour
   of LED N-2. DMA avoids this: `-DFL_RMT5_DMA_MIN_SYMBOLS=100` in `build_flags` (default
@@ -158,7 +184,7 @@ PlatformIO, Arduino framework. Build config is in `platformio.ini` (env `supermi
 - FastLED prints "defined but not used" and "deprecated" warnings when built. Harmless.
 - Flash layout (`default.csv`): 1.25 MB per app slot (two slots), 1.375 MB for files.
 
-Planned structure (only `main.cpp` exists so far):
+Structure:
 
 | File | Purpose |
 |---|---|
@@ -166,42 +192,62 @@ Planned structure (only `main.cpp` exists so far):
 | `src/config.h` | Pins, LED count, power cap, defaults |
 | `src/leds.*` | LED mapping, groups, animations |
 | `src/audio.*` | I2S output, melody playback |
-| `src/web.*` | WiFi and phone control page |
+| `src/remote.*` | Bluetooth LE remote (Nordic UART). Not `ble.h`: Windows confuses it with the library's `BLE.h` |
+| `web/` | Phone page (Web Bluetooth): `index.html`, `app.js`, `sw.js` (offline copy), manifest, icons |
+
+Phone page: plain HTML/JS, no build step. Try it on the laptop with
+`python -m http.server 8123 --bind 127.0.0.1 --directory web`, then open `http://localhost:8123` in Chrome. Web
+Bluetooth only works on `localhost` or https, so the phone needs the published page. It sends the
+same commands as the serial monitor; `s` makes the tie send `@songs`, `@patterns` and `@state`
+lines (format in `main.cpp`). The page shows volume in percent of the 50 % cap.
+
+Repository: public, https://github.com/Lennhager/christmas-tie. Pushing a change in `web/` to main
+publishes it at https://lennhager.github.io/christmas-tie/ (`.github/workflows/pages.yml`). Commits
+in this project use GitHub's no-reply address, to keep Anton's email out of the public history.
 
 Conventions:
 
 - Everything non-blocking (`millis()`-based, no `delay()` outside test sketches), so
-  LEDs, audio and web server run together.
+  LEDs, audio and Bluetooth run together.
 - Audio must not cause visible LED glitches. Verify on hardware.
 
 ## Roadmap
 
-Hardware first, with a short test after each step, then the rest of the code.
+Hardware first, with a short test after each step, then the rest of the code. Step 4 was
+done first, on USB power. Step 3 waits for the 1000C.
 
 Hardware:
 
 1. [x] LED chain: 30 LEDs wired and tested on USB power.
-2. [ ] Capacitors: 1000 µF at the boost output and first LED, 100 nF at every 4th-5th LED.
-   Check for shorts between +5 V and GND, then repeat the walk test.
-3. [ ] Battery + PowerBoost: check plug polarity, remove the temporary 5V-pin feed, fit the
-   1N5819, run the walk test on battery without USB.
-4. [ ] Amp + speaker: simple tone at low volume, then tone and LEDs together. Never connect
+2. [ ] Finish the tie: 1000 µF at the first LED, 100 nF at every 4th-5th LED, nose button,
+   speaker fitted, cable and both connectors. Check for shorts between +5 V and GND, then
+   repeat the walk test and the speaker test through the connectors.
+3. [ ] Battery + PowerBoost: 1000 µF at the boost output, check plug polarity, remove the
+   temporary 5V-pin feed, fit the 1N5819, run the walk test on battery without USB.
+4. [x] Amp + speaker: simple tone at low volume, then tone and LEDs together. Never connect
    speaker − to GND (bridged output).
-5. [ ] Combined test on battery: LEDs, sound and WiFi. Check the 1 A budget and that the
+5. [ ] Combined test on battery: LEDs, sound and Bluetooth. Check the 1 A budget and that the
    flashes stay away. Do this before closing the box. Target: about 19 December.
 
 Code:
 
 1. LED mapping table and group animations.
-2. Audio: synthesized melody over I2S first; consider WAV/MP3 from LittleFS later.
-3. Phone control: own access point and a simple web page with on/off, animation mode,
-   brightness, play/stop, volume.
+2. [done] Audio: synthesized melody over I2S first; consider WAV/MP3 from LittleFS later.
+3. Phone control over Bluetooth LE (Anton has an Android phone; BLE leaves the phone's internet alone):
+   a. [done] Text commands over the UART service, tested with Adafruit's Bluefruit Connect app.
+   b. [written, not published] Web Bluetooth page for Chrome on GitHub Pages, installable and working offline: songs,
+      pattern, volume, brightness, lights on/off.
 4. Optional: low-battery warning (e.g. dim red blink on the star), lights synced to music.
 
 ## Status
 
-**Now (2026-12-16):** all 30 LEDs work in the chain test, on USB power. Next: capacitors.
-Not recorded as tested yet: PowerBoost/battery, amp, speaker, WiFi.
+**Now (2026-12-17):** all 30 LEDs work in the chain test, on USB power. Power work waits for
+the 1000C. Amp and speaker work on USB power, also together with the LED walk. The long
+cable and both connectors are wired, and the speaker test still runs fine through them.
+The capacitors in the tie are fitted. Bluetooth works with Bluefruit Connect. Next: upload the
+firmware with the page commands, test the page in Chrome on the laptop, then publish it on
+GitHub Pages and test it on the phone. Left in the tie: nose button (later).
+Not recorded as tested yet: PowerBoost/battery, nose button, phone page with the real tie.
 
 Log:
 
@@ -227,13 +273,39 @@ Log:
   RMT refill. Check again when WiFi and audio are running.
 - 2026-12-17: The PowerBoost in hand turned out to be the 1000 Basic (no charger), already
   soldered to. 1000C ordered.
+- 2026-12-17: `main.cpp` is now a speaker test (scale, 1 kHz tone, volume, optional LED
+  walk). Built, not uploaded. The chain test is in git: `git show c9e2ce8:src/main.cpp`.
+- 2026-12-17: Amp wired to GPIO7/8/9 (DIN/BCLK/LRC); pin map and sketch changed to match.
+  LBO moved from GPIO8 to GPIO5.
+- 2026-12-17: Speaker test uploaded. Serial reports I2S OK and 0 failed writes. The scale
+  sounds clean. With the LED walk running at the same time: no clicks and no LED flashes.
+- 2026-12-17: Decided: push button on the nose, and two 5-pin connectors instead of one.
+- 2026-12-17: Capacitors, long cable and both connectors done, not the button. The speaker test
+  still runs fine.
+- 2026-12-17: Melody player (`audio.*`), `config.h` and button handling written. `main.cpp` is
+  now a melody and button test. Uploaded; serial reports audio OK, and both songs sound good.
+- 2026-12-17: LED map and patterns written in `leds.*`: twinkle (default), wave, calm, and
+  music, which takes over while a song plays. Anton has seen them: they look and sound good.
+- 2026-12-17: Twinkle changed to a new random colour per fade, plus shooting stars. Added
+  snow pattern, song finale and party mode. Anton has tested it: looks good.
+- 2026-12-17: Decided: no LED in the nose. Connector B pin 5 is spare.
+- 2026-12-17: Decided: Bluetooth LE instead of WiFi, page hosted on GitHub Pages. `remote.*`
+  written with the core's `BLEStream`; same commands as the serial monitor. Uploaded and starts OK; not tested with a phone yet.
+- 2026-12-17: Decided: nose button entirely behind the satin, flat and barely visible. Designed
+  a printable holder and disc. Fit checked in the model only; slices without errors in Bambu
+  Studio. Not printed yet.
+- 2026-12-17: Bluetooth works from the phone with Bluefruit Connect. Phone page written in `web/`,
+  with new commands on the tie: `b` brightness, `l<n>` pattern, `o0`/`o1`, `s` state. Firmware
+  built, not uploaded. Page tested against a simulated tie in the browser only.
 
 ## Open questions
 
-- Which LED indexes belong to `ANTLER_L` and which to `ANTLER_R`?
-- Which melodies (Jingle Bells, Rudolph the Red-Nosed Reindeer, We Wish You a Merry
-  Christmas)? Synthesized or recorded?
-- WiFi: own access point (default, with captive portal if easy) or join a phone hotspot
-  or home network?
+- Does the 16 mm button disc suit the printed nose, and is there room behind it for the holder
+  (28 mm wide, 7 mm thick) next to the speaker?
+- `LED_MAP` in `leds.cpp` splits the antlers at x = 50. Does that match the printed tie? (Bulb
+  colours need no matching: the LEDs cover the printed bulbs.)
+- More melodies than Jingle Bells and We Wish You a Merry Christmas? Synthesized, as note
+  lists in `audio.cpp`. Rudolph is under copyright: Anton would enter the notes from sheet music.
+- Bluetooth PIN? Now anyone nearby can connect when no phone is connected.
 - Pin platform and library versions? The LED test works now, and the flash fix depends on
   FastLED 3.10.10 internals, so pinning before the deadline is recommended.

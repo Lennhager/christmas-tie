@@ -1,71 +1,239 @@
-// Chain test for soldering and mapping the 30 tie LEDs (GPIO4, RGB order).
+// Light-up Christmas tie: songs, LED patterns and the nose button.
 //
-// Auto mode (default):
-//   Walk: LEDs light one by one. The current LED is bright white, earlier ones dim
-//   green, and the index is printed over serial. If the chain stops at LED N, the
-//   joint between N and N+1 (DOUT of N -> DIN of N+1) is the first suspect.
-//   Then all LEDs show red, green and blue for 1 s each, and the walk restarts.
+// Nose button (GPIO6 to GND):
+//   short press  play the next song, or stop if one is playing
+//   hold 1 s     next light pattern
+//   5 quick presses  secret party mode
 //
-// Serial commands (type in the serial monitor and press Enter):
-//   <number>  light only that LED (solo mode), e.g. "12"
-//   a         back to auto mode
+// Commands, from the serial monitor (press Enter) or a Bluetooth UART app:
+//   1, 2     play that song
+//   n        same as a short button press
+//   p        party mode
+//   x        stop
+//   v<0-50>  volume in percent of full scale, e.g. "v20"
+//   b<1-100> brightness in percent, e.g. "b24"
+//   l        next light pattern, or "l2" for pattern 2
+//   o        lights on/off, or "o1" = on, "o0" = off
+//   w        LED walk test on/off
+//   ?        show the songs and current settings
+//   s        the same for the phone page (web/), in lines starting with "@". After this
+//            the tie also sends "@state" to the phone by itself whenever something changes.
 //
-// The onboard LED blinks dim blue as a heartbeat, so you can see the firmware runs
-// even if no chain LED lights.
+// Control pad in the Bluefruit Connect app:
+//   1, 2 = songs, 3 = next pattern, 4 = stop, up/down = volume, left = lights on/off,
+//   right = party mode
+//
+// Onboard LED heartbeat: blue = running, red = audio or Bluetooth failed to start.
+//
+// Older test sketches are in git, e.g. the LED chain test:
+// git show c9e2ce8:src/main.cpp
 #include <Arduino.h>
-#include <FastLED.h>
 
-#define DATA_PIN 4
-#define NUM_LEDS 30
-#define ONBOARD_DATA_PIN 21
+#include <stdarg.h>
 
-// Lower than the 500 mA cap of the final build, because during soldering the LEDs
-// are powered from USB through the board's 5V pin.
-#define TEST_MAX_MA 300
-#define BRIGHTNESS 60
+#include "audio.h"
+#include "config.h"
+#include "leds.h"
+#include "remote.h"
 
-#define WALK_STEP_MS 400
-#define COLOUR_STEP_MS 1000
+constexpr int VOLUME_STEP = 5;
 
-CRGB leds[NUM_LEDS];
-CRGB onboardLed[1];
+bool audioOk = false;
+bool bleOk = false;
+int lastSong = -1;        // not counting the party song
+bool sendState = false;  // the phone page is connected and wants updates
 
-enum class Phase { Walk, Colours, Solo };
-Phase phase = Phase::Walk;
-int walkIndex = 0;
-int colourIndex = 0;
-int soloIndex = 0;
-uint32_t lastStepMs = 0;
-
-const CRGB TEST_COLOURS[] = {CRGB::Red, CRGB::Green, CRGB::Blue};
-const char *TEST_COLOUR_NAMES[] = {"RED", "GREEN", "BLUE"};
-const int NUM_TEST_COLOURS = 3;
-
-void startWalk() {
-  phase = Phase::Walk;
-  walkIndex = 0;
-  Serial.println("--- Walk: LEDs light one by one ---");
+// Prints to the serial monitor and to the phone.
+void reply(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void reply(const char *format, ...) {
+  char text[256];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(text, sizeof(text), format, args);
+  va_end(args);
+  Serial.print(text);
+  blePrint(text);
 }
 
-void showWalkStep() {
-  fill_solid(leds, NUM_LEDS, CRGB::Black);
-  for (int i = 0; i < walkIndex; i++) {
-    leds[i] = CRGB(0, 40, 0);  // dim green: already passed
+void playSong(int song) {
+  lastSong = song;
+  audioPlay(song);
+  reply("Playing: %s\n", audioSongName(song));
+}
+
+void startParty() {
+  audioPlay(audioPartySong());
+  reply("Party mode!\n");
+}
+
+void playNextOrStop() {
+  if (audioIsPlaying()) {
+    audioStop();
+    reply("Stopped\n");
+  } else {
+    playSong((lastSong + 1) % audioSongCount());
   }
-  leds[walkIndex] = CRGB::White;
-  Serial.printf("LED %d\n", walkIndex);
 }
 
-void showColourStep() {
-  fill_solid(leds, NUM_LEDS, TEST_COLOURS[colourIndex]);
-  Serial.printf("All LEDs should be %s\n", TEST_COLOUR_NAMES[colourIndex]);
+void nextPattern() {
+  ledsNextPattern();
+  reply("Pattern: %s\n", ledsPatternName());
 }
 
-void showSolo() {
-  fill_solid(leds, NUM_LEDS, CRGB::Black);
-  leds[soloIndex] = CRGB::White;
-  Serial.printf("Solo: only LED %d is on. Type another number, or 'a' for auto.\n",
-                soloIndex);
+// "@state:song,volume,max volume,brightness,pattern,lights on". Song 0 = silent, and the
+// party song is the one after the last normal song. Patterns count from 1.
+void formatState(char *text, size_t size) {
+  snprintf(text, size, "@state:%d,%d,%d,%d,%d,%d\n", audioCurrentSong() + 1, audioVolume(),
+           MAX_VOLUME_PERCENT, ledsBrightness(), ledsPattern() + 1, ledsIsOn() ? 1 : 0);
+}
+
+void sendPageInfo() {
+  String songs, patterns;
+  for (int i = 0; i < audioSongCount(); i++) songs += String(i ? "|" : "") + audioSongName(i);
+  for (int i = 0; i < ledsPatternCount(); i++) {
+    patterns += String(i ? "|" : "") + ledsPatternNameOf(i);
+  }
+  reply("@songs:%s\n", songs.c_str());
+  reply("@patterns:%s\n", patterns.c_str());
+  char state[48];
+  formatState(state, sizeof(state));
+  reply("%s", state);
+  sendState = true;
+}
+
+// Keeps the page right when something changes by itself or with the nose button.
+void sendStateChanges(uint32_t now) {
+  constexpr uint32_t CHECK_MS = 100;
+  static uint32_t lastCheckMs = 0;
+  static char lastState[48] = "";
+  if (!sendState || now - lastCheckMs < CHECK_MS) return;
+  lastCheckMs = now;
+
+  char state[48];
+  formatState(state, sizeof(state));
+  if (strcmp(state, lastState) == 0) return;
+  strlcpy(lastState, state, sizeof(lastState));
+  blePrint(state);
+}
+
+void printHelp() {
+  reply("--- Christmas tie ---\n");
+  for (int i = 0; i < audioSongCount(); i++) {
+    reply("%d = %s\n", i + 1, audioSongName(i));
+  }
+  reply("n = next/stop, p = party, x = stop, v<0-50> = volume\n");
+  reply("b<1-100> = brightness, l = next light pattern, l<1-%d> = that pattern\n",
+        ledsPatternCount());
+  reply("o = lights on/off, w = LED walk test, ? = this list\n");
+  reply("Audio: %s, failed writes: %lu, Bluetooth: %s\n", audioOk ? "OK" : "FAILED",
+        (unsigned long)audioFailedWrites(),
+        !bleOk ? "FAILED" : bleIsConnected() ? "connected" : "waiting");
+  reply("Now: %s, volume %d %%, brightness %d %%, pattern %s, button %s\n",
+        audioIsPlaying() ? audioSongName(audioCurrentSong()) : "silent", audioVolume(),
+        ledsBrightness(), ledsPatternName(),
+        digitalRead(BUTTON_PIN) == LOW ? "pressed" : "not pressed");
+}
+
+void setVolume(int percent) {
+  audioSetVolume(percent);
+  reply("Volume %d %%\n", audioVolume());
+}
+
+void setLights(bool on) {
+  ledsSetOn(on);
+  reply("Pattern: %s\n", ledsPatternName());
+}
+
+// Bluefruit Connect control pad. 1-4 are the numbered buttons, 5-8 the arrows.
+void handlePadButton(char button) {
+  switch (button) {
+    case '1': playSong(0); break;
+    case '2': playSong(1); break;
+    case '3': nextPattern(); break;
+    case '4': audioStop(); reply("Stopped\n"); break;
+    case '5': setVolume(audioVolume() + VOLUME_STEP); break;
+    case '6': setVolume(audioVolume() - VOLUME_STEP); break;
+    case '7': setLights(!ledsIsOn()); break;
+    case '8': startParty(); break;
+  }
+}
+
+// The number after a one-letter command, or -1 if there is none.
+int commandNumber(const char *cmd) {
+  const char *arg = cmd + 1;
+  while (*arg == ' ') arg++;
+  return isDigit(*arg) ? atoi(arg) : -1;
+}
+
+void handleCommand(const char *cmd) {
+  if (strncmp(cmd, "!B", 2) == 0) {
+    if (strlen(cmd) >= 4 && cmd[3] == '1') handlePadButton(cmd[2]);  // 1 = pressed
+    return;
+  }
+
+  if (isDigit(cmd[0])) {
+    const int song = atoi(cmd) - 1;
+    if (song >= 0 && song < audioSongCount()) {
+      playSong(song);
+    } else {
+      reply("Songs are 1 to %d\n", audioSongCount());
+    }
+    return;
+  }
+
+  const int number = commandNumber(cmd);
+  switch (tolower(cmd[0])) {
+    case 'n':
+      playNextOrStop();
+      break;
+    case 'p':
+      startParty();
+      break;
+    case 'x':
+      audioStop();
+      reply("Stopped\n");
+      break;
+    case 'v':
+      if (number < 0) {
+        reply("Give a number from 0 to %d, e.g. v20\n", MAX_VOLUME_PERCENT);
+      } else {
+        setVolume(number);
+      }
+      break;
+    case 'b':
+      if (number < 1) {
+        reply("Give a number from 1 to 100, e.g. b24\n");
+      } else {
+        ledsSetBrightness(number);
+        reply("Brightness %d %%\n", ledsBrightness());
+      }
+      break;
+    case 'l':
+      if (number < 0) {
+        nextPattern();
+      } else if (number >= 1 && number <= ledsPatternCount()) {
+        ledsSetPattern(number - 1);
+        reply("Pattern: %s\n", ledsPatternName());
+      } else {
+        reply("Patterns are 1 to %d\n", ledsPatternCount());
+      }
+      break;
+    case 'o':
+      setLights(number < 0 ? !ledsIsOn() : number > 0);
+      break;
+    case 's':
+      sendPageInfo();
+      break;
+    case 'w':
+      ledsToggleWalk();
+      reply("Pattern: %s\n", ledsPatternName());
+      break;
+    case '?':
+      printHelp();
+      break;
+    default:
+      reply("Unknown command. Type ? for the list.\n");
+  }
 }
 
 void handleSerial() {
@@ -81,72 +249,90 @@ void handleSerial() {
     if (len == 0) continue;
     buf[len] = '\0';
     len = 0;
-
-    if (buf[0] == 'a' || buf[0] == 'A') {
-      startWalk();
-      showWalkStep();
-      lastStepMs = millis();
-    } else if (isDigit(buf[0])) {
-      int n = atoi(buf);
-      if (n >= 0 && n < NUM_LEDS) {
-        phase = Phase::Solo;
-        soloIndex = n;
-        showSolo();
-      } else {
-        Serial.printf("Index must be 0-%d\n", NUM_LEDS - 1);
-      }
-    } else {
-      Serial.println("Unknown command. Type a number or 'a'.");
-    }
+    handleCommand(buf);
   }
 }
 
-void updateAuto(uint32_t now) {
-  if (phase == Phase::Walk) {
-    if (now - lastStepMs < WALK_STEP_MS) return;
-    lastStepMs = now;
-    walkIndex++;
-    if (walkIndex < NUM_LEDS) {
-      showWalkStep();
-    } else {
-      phase = Phase::Colours;
-      colourIndex = 0;
-      showColourStep();
+void handleBluetooth() {
+  static bool wasConnected = false;
+  const bool isConnected = bleIsConnected();
+  if (isConnected != wasConnected) {
+    Serial.printf("Phone %s\n", isConnected ? "connected" : "disconnected");
+  }
+  wasConnected = isConnected;
+  if (!isConnected) sendState = false;  // the next phone has to ask again
+
+  char cmd[16];
+  while (bleReadCommand(cmd, sizeof(cmd))) handleCommand(cmd);
+}
+
+// A hold acts after BUTTON_HOLD_MS, while still held. A short press has to wait
+// BUTTON_SERIES_MS after release, to see if it is the start of five quick presses.
+void handleButton(uint32_t now) {
+  static bool lastRaw = false;
+  static bool pressed = false;
+  static bool holdDone = false;
+  static uint32_t lastChangeMs = 0;
+  static uint32_t pressedAtMs = 0;
+  static uint32_t releasedAtMs = 0;
+  static int presses = 0;
+
+  const bool raw = digitalRead(BUTTON_PIN) == LOW;
+  if (raw != lastRaw) {
+    lastRaw = raw;
+    lastChangeMs = now;
+  }
+
+  // Only trust a level that has been stable for a while.
+  if (raw != pressed && now - lastChangeMs >= BUTTON_DEBOUNCE_MS) {
+    pressed = raw;
+    if (pressed) {
+      pressedAtMs = now;
+      holdDone = false;
+    } else if (!holdDone) {
+      releasedAtMs = now;
+      presses++;
     }
-  } else if (phase == Phase::Colours) {
-    if (now - lastStepMs < COLOUR_STEP_MS) return;
-    lastStepMs = now;
-    colourIndex++;
-    if (colourIndex < NUM_TEST_COLOURS) {
-      showColourStep();
-    } else {
-      startWalk();
-      showWalkStep();
-    }
+  }
+
+  if (pressed && !holdDone && now - pressedAtMs >= BUTTON_HOLD_MS) {
+    holdDone = true;
+    presses = 0;
+    reply("Button: hold\n");
+    nextPattern();
+  }
+
+  if (presses >= BUTTON_PARTY_PRESSES) {
+    presses = 0;
+    startParty();
+  } else if (presses > 0 && !pressed && now - releasedAtMs >= BUTTON_SERIES_MS) {
+    reply("Button: %d short press(es)\n", presses);
+    presses = 0;
+    playNextOrStop();
   }
 }
 
 void setup() {
+  // Never wait for a PC that is not reading: the tie normally runs without one.
+  Serial.setTxBufferSize(1024);
+  Serial.setTxTimeoutMs(0);
   Serial.begin(115200);
-  FastLED.addLeds<WS2812, DATA_PIN, RGB>(leds, NUM_LEDS);
-  FastLED.addLeds<WS2812, ONBOARD_DATA_PIN, RGB>(onboardLed, 1);
-  FastLED.setMaxPowerInVoltsAndMilliamps(5, TEST_MAX_MA);
-  FastLED.setBrightness(BRIGHTNESS);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
 
-  startWalk();
-  showWalkStep();
-  lastStepMs = millis();
+  ledsBegin();
+  audioOk = audioBegin();
+  bleOk = bleBegin();
+  ledsSetHealthy(audioOk && bleOk);
+  printHelp();
 }
 
 void loop() {
-  uint32_t now = millis();
+  const uint32_t now = millis();
 
   handleSerial();
-  updateAuto(now);
-
-  // Heartbeat: onboard LED dim blue for 100 ms every second.
-  onboardLed[0] = (now % 1000 < 100) ? CRGB(0, 0, 80) : CRGB::Black;
-
-  FastLED.show();
-  delay(10);  // ~100 updates per second is plenty for a test
+  handleBluetooth();
+  handleButton(now);
+  sendStateChanges(now);
+  ledsUpdate(now);
+  delay(1);  // let other tasks on this core run
 }
