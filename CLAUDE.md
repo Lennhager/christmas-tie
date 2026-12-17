@@ -35,7 +35,7 @@ If upload fails: hold BOOT, tap RST, release BOOT, retry.
 | Part | Details |
 |---|---|
 | MCU | Waveshare ESP32-S3-Zero (ESP32-S3, 4 MB flash, native USB-C). Onboard WS2812 on GPIO21, data straight from the GPIO, no level shifter, colour order **RGB** (tested). Replaced the ESP32-S3 SuperMini. Spare: ESP32-C3 SuperMini |
-| Charger + boost | Adafruit PowerBoost 1000C: 5.2 V out, ~1 A, load sharing, Micro-USB charging |
+| Charger + boost | Adafruit PowerBoost 1000C: 5.2 V out, ~1 A, load sharing, Micro-USB charging. **Ordered 2026-12-17, not arrived.** In hand: PowerBoost 1000 Basic (same boost converter, EN and LBO, but no charger) |
 | Battery | EEMB LP103454 LiPo, 3.7 V 2000 mAh, JST-PH 2.0. Expected runtime 2.5–3 h |
 | LEDs | WS2812D-F5 (5 mm through-hole), 30 pcs (1 star + 29 antlers), threaded through the fabric. Colour order **RGB** (tested) |
 | Level shifter | 74AHCT125N powered from 5 V, shifts LED data 3.3 V → 5 V |
@@ -74,6 +74,9 @@ Rules:
 - **Check battery plug polarity with a multimeter before first connection.** JST-PH
   polarity is not standardised between battery brands.
 - The PowerBoost has no low-load shutdown, so no keep-alive load is needed.
+- **The battery only charges through the 1000C's Micro-USB port**, never through the
+  S3-Zero's USB-C. The 1000 Basic cannot charge it; that needs a separate LiPo charger,
+  with the battery unplugged from the PowerBoost.
 
 ## Box ↔ tie connector (JST-SM 5-pin)
 
@@ -222,6 +225,8 @@ Log:
   green of LED 19.
 - 2026-12-16: DMA flag added and uploaded. The flashes are gone, so the cause was the late
   RMT refill. Check again when WiFi and audio are running.
+- 2026-12-17: The PowerBoost in hand turned out to be the 1000 Basic (no charger), already
+  soldered to. 1000C ordered.
 
 ## Open questions
 
