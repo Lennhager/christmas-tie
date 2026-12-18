@@ -19,19 +19,21 @@ from pathlib import Path
 
 import cadquery as cq
 
-# --- The real board (from Anton's count and photos, 2026-12-17) -------------------------
+# --- The real board (from Anton's count, calipers and photos) ---------------------------
 # Lay the board with the components up and the USB-C port pointing left.
 FREE_ROWS_ABOVE = 3     # empty hole rows above the S3-Zero's upper pin row (0 to 7); 4 below
 FREE_COLUMNS = 0        # empty hole columns to the left of the S3-Zero's first pins
-USB_TOP = 15.6          # from the top of the board to the top of the USB-C metal shell
-UNDER = 4.0             # free space under the board; the wires reach about 3 mm down
+USB_TOP = 15.7          # from the top of the board to the top of the USB-C metal shell
+UNDER = 3.5             # free space under the board; the wires reach about 3 mm down
 
 # --- Choices ---------------------------------------------------------------------------
 SCREW = "M3"            # M2, M2.5 or M3; about 10 mm long, goes straight into the plastic
 PLUG_W, PLUG_H = 13.5, 8.6      # opening for the plastic part of the USB-C plug
-WIRES_W, WIRES_H = 9.0, 4.5     # opening for both cables
+WIRES_W, WIRES_H = 9.0, 1.5     # opening for both cables, wires side by side
 BAY = 12.0              # free length after the board, for switch and cables
-WALL = FLOOR = LID = 2.0
+WALL = 2.0
+FLOOR = LID = 1.6
+USB_GAP = 0.6           # from the USB-C shell, the highest part, to the lid
 
 # --- Fit -------------------------------------------------------------------------------
 GAP = 0.5               # board to wall
@@ -60,7 +62,7 @@ LEG_D = 4.0             # legs that hold the board down; thin, to leave room for
 BOSS = 2.0              # extra lid thickness around the screws, so the heads sit flush
 PILOT, SCREW_HOLE, HEAD = {"M2": (1.6, 2.4, 4.4), "M2.5": (2.1, 2.9, 5.4),
                            "M3": (2.5, 3.4, 6.6)}[SCREW]
-HEAD_DEPTH = 1.0        # straight part of the screw head recess, the rest is a 45 degree cone
+HEAD_DEPTH = 0.6        # straight part of the screw head recess, the rest is a 45 degree cone
 POST_D = 7.0
 
 # --- Positions that follow from the above --------------------------------------------------
@@ -69,7 +71,7 @@ IN_W = BOARD_W + 2 * GAP
 Z_BOARD = FLOOR + UNDER
 Z_TOP = Z_BOARD + BOARD_T
 USB_Z = Z_TOP + USB_TOP - USB_H / 2
-RIM = USB_Z + PLUG_H / 2            # top of the box; the lid lies on this
+RIM = Z_TOP + USB_TOP + USB_GAP     # top of the box; the lid lies on this
 
 BOARD_X = GAP + BOARD_L / 2
 HOLE_X0 = BOARD_X - HOLES_L / 2     # mounting holes at the USB end
@@ -101,14 +103,14 @@ def rounded(grow, z0, z1, r):
             .edges("|Z").fillet(r))
 
 
-def usb_notch(extra=0.0, depth=4.0):
+def usb_notch(extra=0.0, depth=4.0, top=RIM + 0.01):
     return block(-WALL - 1, depth, ESP_Y - PLUG_W / 2 - extra, ESP_Y + PLUG_W / 2 + extra,
-                 USB_Z - PLUG_H / 2, RIM + 0.01)
+                 USB_Z - PLUG_H / 2, top)
 
 
-def wire_notch(extra=0.0):
+def wire_notch(extra=0.0, height=WIRES_H):
     return block(IN_L - 4, IN_L + WALL + 1, WIRES_Y - WIRES_W / 2 - extra,
-                 WIRES_Y + WIRES_W / 2 + extra, RIM - WIRES_H, RIM + 0.01)
+                 WIRES_Y + WIRES_W / 2 + extra, RIM - height, RIM + 0.01)
 
 
 def make_base():
@@ -157,10 +159,12 @@ def make_base():
 
 
 def make_lid():
-    plate = rounded(WALL, RIM, RIM + LID, 5).faces(">Z").edges().chamfer(1.2)
+    plate = rounded(WALL, RIM, RIM + LID, 5).faces(">Z").edges().chamfer(0.8)
+    # The plug is thicker than the USB-C port, so it needs an opening in the lid too.
+    plate = plate.cut(usb_notch(depth=ESP_X - USB_OUT + 0.3, top=RIM + LID + 1))
     lip = (rounded(-FIT, RIM - LIP_H, RIM + 0.5, 3 - FIT)
            .cut(rounded(-FIT - LIP_T, RIM - LIP_H - 1, RIM + 1, 1.2)))
-    lip = lip.cut(usb_notch(0.3)).cut(wire_notch(0.3))
+    lip = lip.cut(usb_notch(0.3, top=RIM + 1)).cut(wire_notch(0.3, LIP_H + 1))
     for s in (-1, 1):
         lip = lip.cut(rod(POST_X, s * POST_Y, RIM - 9, RIM, POST_D + 2 * FIT + 0.2))
         lip = lip.cut(block(POST_X, IN_L, min(s * POST_Y, s * IN_W / 2) - 0.3 * (s > 0),
@@ -236,7 +240,7 @@ def main():
         part = part.translate((-box.xmin, -box.ymin, -box.zmin))
         cq.exporters.export(part, str(out / f"{name}.stl"), tolerance=0.02, angularTolerance=0.15)
         print(f"{name}.stl: {box.xlen:.1f} x {box.ylen:.1f} x {box.zlen:.1f} mm, "
-              f"{part.val().Volume() / 1000:.1f} cm3")
+              f"{sum(s.Volume() for s in part.solids().vals()) / 1000:.1f} cm3")
     model = cq.Assembly(name="box")
     model.add(base, name="base", color=cq.Color(0.15, 0.35, 0.2))
     model.add(lid, name="lid", color=cq.Color(0.7, 0.1, 0.1))

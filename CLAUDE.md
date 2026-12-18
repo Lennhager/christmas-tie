@@ -118,13 +118,14 @@ fast rainbow lights). Volume and the rest on the phone.
 Version 1 has no battery: the S3-Zero's USB-C goes to a power bank. `hardware/box/box.py`
 (CadQuery, in its own environment `~/.venvs/cad`) writes `base.stl`, `lid.stl`, `test_ring.stl`
 (the top 9.5 mm of the box, to test lid, switch and screws) and `box.step` for Fusion.
-Outside 77.5 x 45.6 x 27.9 mm.
+Outside 77.5 x 45.6 x 24.6 mm. The first printed box (27.9 mm high) is in git: commit 4ec1791.
 
 - Everything sits on one Electrokit 40x60 prototype board (61 x 40.6 mm, ø2.5 mm holes 55.9 x
-  35.6 mm apart), wires underneath (they reach about 3 mm down, 4 mm free). The S3-Zero is at one end, in pin sockets.
+  35.6 mm apart), wires underneath (they reach about 3 mm down, 3.5 mm free). The S3-Zero is at one end, in pin sockets.
 - The board slides under two tabs at the USB end and drops onto two pegs. The lid hooks in at the
   USB end and has two M3 screws at the cable end. Both cables leave next to the switch and are
   zip-tied to a block inside. The connectors hang outside.
+- The lid lies 0.6 mm above the USB-C shell and is open above the plug, which is thicker than the port.
 - Slide switch: Electrokit 41035350 (SS12D01), 8.7 x 3.7 x 3.6 mm, no screw holes. It slides into a
   slot in the end wall and the lid keeps it there. Its drawing gives no current rating, so don't
   run the 5 V supply through it.
@@ -324,10 +325,13 @@ Log:
   empty columns before them. All four mounting holes are free. Screws: countersunk M3x10.
 - 2026-12-17: USB-C height read from a photo: 15.6 mm above the board (the opening allows 1 mm error).
   More room under the board (4 mm). Ready to print: test ring and lid first, then the base.
+- 2026-12-18: Whole box printed, fits well. Caliper: USB-C top 15.7 mm above the board. New thinner
+  version (24.6 mm instead of 27.9) with a 1.5 mm high cable slot. Checked in the model, not printed yet.
 
 ## Open questions
 
-- Box: the switch knob length is assumed (3 mm). Does the knob stick out enough in the test ring?
+- Box: solder the S3-Zero and amp without sockets to save about 8 mm more? Recommended: not before
+  24 December. The amp sits partly above the 74AHCT125, so it would have to move too.
 - On/off switch without the PowerBoost: proposed GPIO10 to GND, and the firmware turns everything off.
   Later the same switch goes between EN and GND.
 - Does the 16 mm button disc suit the printed nose, and is there room behind it for the holder
