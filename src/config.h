@@ -22,6 +22,11 @@
 // --- Bluetooth ---
 #define BLE_NAME "Christmas tie"
 
+// --- On/off switch (to GND, closed = LOW = off) ---
+// This way round a broken switch wire leaves the tie on.
+#define POWER_SWITCH_PIN 2
+#define POWER_SWITCH_DEBOUNCE_MS 50
+
 // --- Nose button (to GND, pressed = LOW) ---
 #define BUTTON_PIN 6
 #define BUTTON_DEBOUNCE_MS 30

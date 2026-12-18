@@ -430,4 +430,10 @@ const char *ledsPatternName() {
   return PATTERN_NAMES[(int)pattern];
 }
 
+void ledsBlackout() {
+  fill_solid(leds, NUM_LEDS, CRGB::Black);
+  onboardLed[0] = CRGB::Black;
+  FastLED.show();
+}
+
 void ledsSetHealthy(bool healthy) { isHealthy = healthy; }

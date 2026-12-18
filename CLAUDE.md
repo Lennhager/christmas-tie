@@ -78,6 +78,10 @@ Rules:
   1N4148), anode to GPIO5, cathode to LBO, with `INPUT_PULLUP`. LBO goes low below ~3.2 V.
 - **Check battery plug polarity with a multimeter before first connection.** JST-PH
   polarity is not standardised between battery brands.
+- **Without the PowerBoost, the slide switch sits between GPIO2 and GND** (closed = off) and puts the
+  chip in deep sleep. The 5 V rail stays live, so still unplug the power bank before touching
+  connector A. With the 1000C the switch moves to EN and GND; GPIO2 left open means on.
+- While switched off there is no USB serial: slide it on before uploading.
 - The PowerBoost has no low-load shutdown, so no keep-alive load is needed.
 - **The battery only charges through the 1000C's Micro-USB port**, never through the
   S3-Zero's USB-C. The 1000 Basic cannot charge it; that needs a separate LiPo charger,
@@ -134,6 +138,7 @@ Outside 77.5 x 45.6 x 24.6 mm. The first printed box (27.9 mm high) is in git: c
 
 | GPIO | Function |
 |---|---|
+| 2 | On/off slide switch to GND (`INPUT_PULLUP`, low = closed = off) |
 | 4 | LED data → 74AHCT125 4A (pin 12); 4Y (pin 11) → 330 Ω → first LED DIN |
 | 5 | PowerBoost LBO via diode (input, low = battery low), optional, not wired |
 | 6 | Nose button via 1 kΩ (`INPUT_PULLUP`, low = pressed), not wired |
@@ -211,6 +216,7 @@ Structure:
 | `src/config.h` | Pins, LED count, power cap, defaults |
 | `src/leds.*` | LED mapping, groups, animations |
 | `src/audio.*` | I2S output, melody playback |
+| `src/power.*` | On/off switch: deep sleep while off |
 | `src/remote.*` | Bluetooth LE remote (Nordic UART). Not `ble.h`: Windows confuses it with the library's `BLE.h` |
 | `web/` | Phone page (Web Bluetooth): `index.html`, `app.js`, `sw.js` (offline copy), manifest, icons |
 
@@ -327,13 +333,15 @@ Log:
   More room under the board (4 mm). Ready to print: test ring and lid first, then the base.
 - 2026-12-18: Whole box printed, fits well. Caliper: USB-C top 15.7 mm above the board. New thinner
   version (24.6 mm instead of 27.9) with a 1.5 mm high cable slot. Checked in the model, not printed yet.
+- 2026-12-18: Slide switch wired to GPIO2. `power.*` written: off = lights and sound stop, then deep
+  sleep; on = normal start. Uploaded. Sleeps when off and starts when slid on
+  (audio and Bluetooth OK). Switching off during a song works too. Not recorded as tested
+  on a power bank, which may shut itself down while the tie is off.
 
 ## Open questions
 
 - Box: solder the S3-Zero and amp without sockets to save about 8 mm more? Recommended: not before
   24 December. The amp sits partly above the 74AHCT125, so it would have to move too.
-- On/off switch without the PowerBoost: proposed GPIO10 to GND, and the firmware turns everything off.
-  Later the same switch goes between EN and GND.
 - Does the 16 mm button disc suit the printed nose, and is there room behind it for the holder
   (28 mm wide, 7 mm thick) next to the speaker?
 - `LED_MAP` in `leds.cpp` splits the antlers at x = 50. Does that match the printed tie? (Bulb

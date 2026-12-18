@@ -5,6 +5,9 @@
 //   hold 1 s     next light pattern
 //   5 quick presses  secret party mode
 //
+// On/off switch (GPIO2 to GND): closed = off. The chip then sleeps and USB serial goes
+// away, so slide it on before uploading.
+//
 // Commands, from the serial monitor (press Enter) or a Bluetooth UART app:
 //   1, 2     play that song
 //   n        same as a short button press
@@ -34,6 +37,7 @@
 #include "audio.h"
 #include "config.h"
 #include "leds.h"
+#include "power.h"
 #include "remote.h"
 
 constexpr int VOLUME_STEP = 5;
@@ -312,7 +316,20 @@ void handleButton(uint32_t now) {
   }
 }
 
+// Restarts instead of sleeping right here: powerBegin() then sees that the switch is off
+// and goes to sleep before audio, LEDs and Bluetooth are running.
+void switchOff() {
+  constexpr uint32_t FADE_MS = 200;
+  Serial.println("Switched off");
+  audioStop();
+  ledsBlackout();
+  delay(FADE_MS);  // the song fades out in its own task
+  ESP.restart();
+}
+
 void setup() {
+  powerBegin();  // does not return if the switch is off
+
   // Never wait for a PC that is not reading: the tie normally runs without one.
   Serial.setTxBufferSize(1024);
   Serial.setTxTimeoutMs(0);
@@ -329,6 +346,7 @@ void setup() {
 void loop() {
   const uint32_t now = millis();
 
+  if (powerSwitchedOff(now)) switchOff();
   handleSerial();
   handleBluetooth();
   handleButton(now);

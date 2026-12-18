@@ -24,4 +24,6 @@ int ledsBrightness();
 void ledsToggleWalk();  // test: one LED at a time in chain order
 const char *ledsPatternName();  // what is showing right now
 
+void ledsBlackout();  // everything dark at once, the onboard LED too
+
 void ledsSetHealthy(bool healthy);  // onboard LED blinks blue, or red if false
