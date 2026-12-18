@@ -1,6 +1,7 @@
 // Makes the page open without internet. It is shown from the saved copy at once, and a newer
 // version is fetched in the background, so an update shows the second time the page is opened.
-const CACHE = 'christmas-tie';
+// Raise the number when index.html and app.js change together: phones then switch to both at once.
+const CACHE = 'christmas-tie-2';
 const FILES = ['./', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -9,7 +10,11 @@ self.addEventListener('install', (event) => {
     .then(() => self.skipWaiting()));
 });
 
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  const old = (await caches.keys()).filter((name) => name.startsWith('christmas-tie') && name !== CACHE);
+  await Promise.all(old.map((name) => caches.delete(name)));
+  await self.clients.claim();
+})()));
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;

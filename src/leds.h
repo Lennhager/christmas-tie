@@ -21,7 +21,17 @@ void ledsSetOn(bool on);  // all tie LEDs on/off
 bool ledsIsOn();
 void ledsSetBrightness(int percent);  // limited to 1..100; the current cap still applies
 int ledsBrightness();
+void ledsSetColour(uint32_t rgb);     // 0xRRGGBB, for the pattern "colour"
+uint32_t ledsColour();
+
+// Short shows that take over from everything else, also when the lights are off. The sounds
+// that go with them are started in tricks.cpp.
+enum class Trick : uint8_t { None, Startup, Hello, Scan, Nice, Naughty, Countdown, Fireworks };
+void ledsStartTrick(Trick trick, uint32_t durationMs);  // Trick::None ends one early
+Trick ledsTrick();  // the one running now
+
 void ledsToggleWalk();  // test: one LED at a time in chain order
+uint32_t ledsShown(int led);     // 0xRRGGBB on one LED right now, before brightness
 const char *ledsPatternName();  // what is showing right now
 
 void ledsBlackout();  // everything dark at once, the onboard LED too

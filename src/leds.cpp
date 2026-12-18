@@ -81,8 +81,14 @@ CRGB leds[NUM_LEDS];
 CRGB onboardLed[1];
 bool isHealthy = true;
 
-enum class Pattern { Twinkle, Snow, Wave, Calm, Count };
-constexpr const char *PATTERN_NAMES[] = {"twinkle", "snow", "wave", "calm"};
+// "mix" goes through all the ones before "colour".
+enum class Pattern {
+  Twinkle, Snow, Wave, Calm, Sparkle, Candy, Chase, Rainbow, Aurora, Fire, Fireflies, Ripple,
+  Fireworks, Colour, Mix, Count
+};
+constexpr const char *PATTERN_NAMES[] = {
+    "twinkle", "snow", "wave", "calm", "sparkle", "candy", "chase", "rainbow", "aurora", "fire",
+    "fireflies", "ripple", "fireworks", "colour", "mix"};
 static_assert(sizeof(PATTERN_NAMES) / sizeof(PATTERN_NAMES[0]) == (size_t)Pattern::Count);
 Pattern pattern = Pattern::Twinkle;
 int brightness = START_BRIGHTNESS_PERCENT;
@@ -90,6 +96,17 @@ bool showMusic = false;
 bool showWalk = false;
 bool isOn = true;
 uint32_t walkStartMs = 0;
+CRGB chosenColour = CRGB(255, 60, 0);
+
+Trick trick = Trick::None;
+uint32_t trickStartMs = 0;
+uint32_t trickMs = 0;
+
+// How the lights follow a song. The next song gets the next one.
+enum class MusicStyle { Notes, Rings, Beat, Meter, Count };
+MusicStyle musicStyle = MusicStyle::Meter;
+uint32_t lastKeyMs = 0;  // last note played live from the phone
+bool hasPlayedKeys = false;
 
 // Brightness of each LED in the music pattern, 0 to 1.
 float musicLevel[NUM_LEDS];
@@ -104,6 +121,18 @@ uint32_t finaleStartMs = 0;
 // ---------------------------------------------------------------------------
 
 CRGB dimmed(CRGB colour, uint8_t level) { return colour.nscale8_video(level); }
+
+// 0 to 1 becomes 0 to 255.
+uint8_t toLevel(float strength) { return (uint8_t)(constrain(strength, 0.0f, 1.0f) * 255.0f); }
+
+// Distance on the real tie, where the LEDs cover an area that is taller than it is wide.
+float distanceTo(int led, float x, float y) {
+  constexpr float WIDTH = 0.6f;
+  return hypotf((LED_MAP[led].x - x) * WIDTH, LED_MAP[led].y - y);
+}
+
+// 1 on the line, 0 at `width` away from it.
+float closeness(float distance, float width) { return max(0.0f, 1.0f - fabsf(distance) / width); }
 
 // Now and then a white streak runs from the star down one antler. Drawn on top of the
 // twinkling.
@@ -219,26 +248,288 @@ void drawCalm(uint32_t) {
   }
 }
 
+// Gold and white sparks over a faint warm glow.
+void drawSparkle(uint32_t frameMs) {
+  static float level[NUM_LEDS];
+  static bool isGold[NUM_LEDS];
+  const float fade = expf(-(float)frameMs / 380.0f);
+  for (int i = 0; i < NUM_LEDS; i++) {
+    level[i] *= fade;
+    if (random16(2600) < frameMs) {  // about every 2.6 s per LED
+      level[i] = 1.0f;
+      isGold[i] = random8(3) > 0;
+    }
+    leds[i] = CRGB(34, 17, 4);
+    nblend(leds[i], isGold[i] ? CRGB(255, 170, 60) : CRGB(CRGB::White), toLevel(level[i]));
+  }
+}
+
+// Red and white stripes winding down, like a candy cane.
+void drawCandy(uint32_t now) {
+  for (int i = 0; i < NUM_LEDS; i++) {
+    const uint8_t position = LED_MAP[i].y * 4 + LED_MAP[i].x * 2 - now / 12;
+    const uint8_t wave = sin8(position);
+    const uint8_t white = wave < 96 ? 0 : wave > 160 ? 255 : (wave - 96) * 4;
+    leds[i] = blend(CRGB(255, 0, 0), CRGB(170, 155, 135), white);
+  }
+}
+
+// Old-fashioned running lights: every third bulb is bright, and the bright ones move on.
+void drawChase(uint32_t now) {
+  constexpr uint32_t STEP_MS = 420;
+  const int step = now / STEP_MS;
+  const uint8_t progress = (now % STEP_MS) * 255 / STEP_MS;
+  for (int i = 0; i < NUM_LEDS; i++) {
+    const int phase = (i + step) % 3;
+    const uint8_t level = phase == 0 ? 255 - progress : phase == 2 ? progress : 0;
+    leds[i] = dimmed(bulbColour(LED_MAP[i].bulb), qadd8(22, level));
+  }
+}
+
+// A colour wheel turning around the middle of the antlers.
+void drawRainbow(uint32_t now) {
+  for (int i = 0; i < NUM_LEDS; i++) {
+    const float angle = atan2f(LED_MAP[i].y - 52.0f, (LED_MAP[i].x - 50.0f) * 0.6f);
+    const uint8_t hue = (int)(angle * 256.0f / TWO_PI) + now / 14;
+    leds[i] = CHSV(hue, 255, 230);
+  }
+}
+
+// Northern lights: slow green and violet curtains.
+void drawAurora(uint32_t now) {
+  for (int i = 0; i < NUM_LEDS; i++) {
+    const int x = LED_MAP[i].x, y = LED_MAP[i].y;
+    const uint8_t light = inoise8(x * 5, y * 2, now / 9);
+    const uint8_t tint = inoise8(x * 3 + 5000, y * 3, now / 17);
+    const uint8_t level = map(constrain(light, 65, 150), 65, 150, 35, 255);
+    const uint8_t hue = map(constrain(tint, 70, 185), 70, 185, 88, 200);
+    leds[i] = LED_MAP[i].group == STAR ? CRGB(90, 110, 120) : CRGB(CHSV(hue, 225, level));
+  }
+}
+
+// An open fire, hottest at the bottom.
+void drawFire(uint32_t now) {
+  for (int i = 0; i < NUM_LEDS; i++) {
+    const int x = LED_MAP[i].x, y = LED_MAP[i].y;
+    const uint8_t flame = inoise8(x * 9, y * 7 + now / 2, now / 5);
+    const uint8_t cooling = (100 - y) * 115 / 100;
+    leds[i] = HeatColor(qsub8(qadd8(flame, 55), cooling));
+  }
+}
+
+// A few fireflies drift around in the dark.
+void drawFireflies(uint32_t now, uint32_t frameMs) {
+  struct Fly {
+    float x, y, angle;
+    uint32_t startMs;
+    uint16_t lifeMs;
+  };
+  constexpr float SPEED = 11.0f;  // map units per second
+  static Fly flies[6];
+
+  fill_solid(leds, NUM_LEDS, CRGB(0, 3, 7));
+  for (Fly &f : flies) {
+    uint32_t age = now - f.startMs;
+    if (age >= f.lifeMs) {
+      f = {(float)random8(101), (float)random8(101), random8() / 40.0f, now,
+           random16(1800, 4200)};
+      age = 0;
+    }
+    f.angle += (random8() - 127.5f) * frameMs * 0.00004f;
+    f.x += cosf(f.angle) * SPEED * frameMs / 1000.0f;
+    f.y += sinf(f.angle) * SPEED * frameMs / 1000.0f;
+    const float glow = sinf(PI * age / f.lifeMs);
+    for (int i = 0; i < NUM_LEDS; i++) {
+      const float near = closeness(distanceTo(i, f.x, f.y), 15.0f);
+      nblend(leds[i], CRGB(190, 255, 20), toLevel(near * glow * glow));
+    }
+  }
+}
+
+// Coloured rings spread out, like drops falling on water.
+void drawRipple(uint32_t now) {
+  constexpr int32_t LIFE_MS = 2600;
+  struct Drop {
+    uint32_t startMs;
+    uint8_t x, y, hue;
+  };
+  static Drop drops[3];
+  static uint8_t hue = 0;
+
+  fill_solid(leds, NUM_LEDS, CRGB(0, 2, 12));
+  for (Drop &d : drops) {
+    const int32_t age = now - d.startMs;
+    if (age >= LIFE_MS || age < -LIFE_MS) {
+      hue += random8(50, 110);
+      d = {now + random16(1400), random8(101), random8(101), hue};
+      continue;
+    }
+    if (age < 0) continue;
+    const float life = (float)age / LIFE_MS;
+    for (int i = 0; i < NUM_LEDS; i++) {
+      const float edge = distanceTo(i, d.x, d.y) - life * 115.0f;
+      leds[i] += dimmed(CHSV(d.hue, 240, 255), toLevel(closeness(edge, 16.0f) * (1.0f - life)));
+    }
+  }
+}
+
+// Rockets rise and burst.
+void drawFireworks(uint32_t now) {
+  constexpr int32_t RISE_MS = 700;
+  constexpr int32_t BURST_MS = 1300;
+  struct Rocket {
+    uint32_t startMs;
+    uint8_t x, topY, hue;
+  };
+  static Rocket rockets[3];
+
+  fill_solid(leds, NUM_LEDS, CRGB(0, 0, 6));
+  for (Rocket &rocket : rockets) {
+    const int32_t age = now - rocket.startMs;
+    if (age >= RISE_MS + BURST_MS || age < -5000) {
+      rocket = {now + random16(1000), random8(15, 86), random8(8, 55), random8()};
+      continue;
+    }
+    if (age < 0) continue;
+    if (age < RISE_MS) {
+      const float left = 1.0f - (float)age / RISE_MS;  // slows down on the way up
+      const float y = rocket.topY + (108.0f - rocket.topY) * left * left;
+      for (int i = 0; i < NUM_LEDS; i++) {
+        nblend(leds[i], CRGB(255, 180, 80),
+               toLevel(closeness(distanceTo(i, rocket.x, y), 13.0f)));
+      }
+      continue;
+    }
+    const float left = 1.0f - (float)(age - RISE_MS) / BURST_MS;
+    const float radius = 52.0f * (1.0f - left * left);
+    for (int i = 0; i < NUM_LEDS; i++) {
+      const float distance = distanceTo(i, rocket.x, rocket.topY);
+      const CRGB colour = CHSV(rocket.hue + (int)(distance * 0.8f), 225, 255);
+      leds[i] += dimmed(colour, toLevel(closeness(distance - radius, 17.0f) * left));
+      const bool glitters = distance < radius && random8() < 26.0f * left;
+      if (glitters) leds[i] = CRGB(255, 220, 160);
+    }
+  }
+}
+
+// One colour, chosen on the phone, with a slow shimmer.
+void drawColour(uint32_t now) {
+  for (int i = 0; i < NUM_LEDS; i++) {
+    leds[i] = dimmed(chosenColour, 165 + scale8(sin8(now / 14 + i * 37), 90));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Lights that follow a song
+// ---------------------------------------------------------------------------
+
+constexpr int LOWEST_MIDI = 72;  // range of the songs after transposing
+constexpr int HIGHEST_MIDI = 86;
+constexpr uint16_t LONG_NOTE_MS = 600;
+
+// True once per note, with the note itself.
+bool newNote(AudioNote &note) {
+  note = audioLatestNote();
+  if (note.number == lastNoteNumber) return false;
+  lastNoteNumber = note.number;
+  return true;
+}
+
+// Each note sends a ring of its own colour out from the star.
+void drawMusicRings(uint32_t now) {
+  constexpr uint32_t LIFE_MS = 1100;
+  struct Ring {
+    uint32_t startMs;
+    uint8_t hue;
+  };
+  static Ring rings[6];
+  static int next = 0;
+
+  AudioNote note;
+  if (newNote(note)) {
+    rings[next] = {now, (uint8_t)(note.midi * 21)};  // an octave is a full colour circle
+    next = (next + 1) % 6;
+  }
+  fill_solid(leds, NUM_LEDS, CRGB(0, 0, 14));
+  for (const Ring &ring : rings) {
+    const uint32_t age = now - ring.startMs;
+    if (age >= LIFE_MS) continue;
+    const float life = (float)age / LIFE_MS;
+    for (int i = 0; i < NUM_LEDS; i++) {
+      const float edge = distanceTo(i, LED_MAP[0].x, LED_MAP[0].y) - life * 125.0f;
+      leds[i] += dimmed(CHSV(ring.hue, 245, 255),
+                        toLevel(closeness(edge, 19.0f) * (1.15f - life)));
+    }
+  }
+}
+
+// The antlers take turns on the beat, red and green, with white sparks on the notes.
+void drawMusicBeat(uint32_t frameMs) {
+  constexpr int SPARKS = 2;
+  static uint32_t lastBeat = 0;
+  static float pulse = 0.0f;
+
+  const uint32_t beat = audioBeatCount();
+  pulse = beat != lastBeat ? 1.0f : pulse * expf(-(float)frameMs / 260.0f);
+  lastBeat = beat;
+
+  const float fade = expf(-(float)frameMs / 150.0f);
+  for (float &level : musicLevel) level *= fade;
+  AudioNote note;
+  if (newNote(note)) {
+    for (int n = 0; n < SPARKS; n++) musicLevel[random8(NUM_LEDS)] = 1.0f;
+  }
+
+  const Group turn = beat % 2 == 0 ? ANTLER_L : ANTLER_R;
+  for (int i = 0; i < NUM_LEDS; i++) {
+    const Group group = LED_MAP[i].group;
+    const CRGB colour = bulbColour(group == STAR ? WHITE : group == ANTLER_L ? RED : GREEN);
+    const bool isActive = group == STAR || group == turn;
+    leds[i] = dimmed(colour, isActive ? 45 + (uint8_t)(pulse * 210.0f) : 28);
+    nblend(leds[i], CRGB(CRGB::White), toLevel(musicLevel[i]));
+  }
+}
+
+// Like the level meter on a stereo, but for pitch: green at the bottom, red at the top.
+void drawMusicMeter(uint32_t frameMs) {
+  static float height = 0.0f;
+  static float starLevel = 0.0f;
+
+  height = max(0.0f, height - frameMs * 0.085f);
+  starLevel *= expf(-(float)frameMs / 400.0f);
+  AudioNote note;
+  if (newNote(note)) {
+    const int midi = constrain((int)note.midi, LOWEST_MIDI, HIGHEST_MIDI);
+    height = max(height, (float)map(midi, LOWEST_MIDI, HIGHEST_MIDI, 38, 102));
+    if (note.ms >= LONG_NOTE_MS) starLevel = 1.0f;
+  }
+  for (int i = 0; i < NUM_LEDS; i++) {
+    if (LED_MAP[i].group == STAR) {
+      leds[i] = dimmed(bulbColour(WHITE), 40 + (uint8_t)(starLevel * 215.0f));
+      continue;
+    }
+    const int fromBottom = 100 - LED_MAP[i].y;
+    const float lit = constrain((height - fromBottom) / 12.0f + 0.5f, 0.0f, 1.0f);
+    leds[i] = CHSV(96 - fromBottom * 96 / 100, 255, 20 + (uint8_t)(lit * 235.0f));
+  }
+}
+
 // Each note lights the bulbs at its height (low notes low, high notes high), and
 // they fade until the next one. The star lights up on long notes.
-void drawMusic(uint32_t frameMs) {
-  constexpr int LOWEST_MIDI = 72;   // range of the songs after transposing
-  constexpr int HIGHEST_MIDI = 86;
+void drawMusicNotes(uint32_t frameMs) {
   constexpr int LOWEST_Y = 90;
   constexpr int HIGHEST_Y = 15;
   constexpr int BAND = 18;
-  constexpr int LONG_NOTE_EIGHTHS = 4;
 
   const float fade = expf(-(float)frameMs / 250.0f);
   for (float &level : musicLevel) level *= fade;
 
-  const AudioNote note = audioLatestNote();
-  if (note.number != lastNoteNumber) {
-    lastNoteNumber = note.number;
+  AudioNote note;
+  if (newNote(note)) {
     const int midi = constrain((int)note.midi, LOWEST_MIDI, HIGHEST_MIDI);
     const int noteY = map(midi, LOWEST_MIDI, HIGHEST_MIDI, LOWEST_Y, HIGHEST_Y);
     for (int i = 0; i < NUM_LEDS; i++) {
-      const bool hit = LED_MAP[i].group == STAR ? note.eighths >= LONG_NOTE_EIGHTHS
+      const bool hit = LED_MAP[i].group == STAR ? note.ms >= LONG_NOTE_MS
                                                 : abs(LED_MAP[i].y - noteY) <= BAND;
       if (hit) musicLevel[i] = 1.0f;
     }
@@ -250,6 +541,15 @@ void drawMusic(uint32_t frameMs) {
   }
 }
 
+void drawMusic(uint32_t now, uint32_t frameMs) {
+  switch (musicStyle) {
+    case MusicStyle::Rings: drawMusicRings(now); break;
+    case MusicStyle::Beat: drawMusicBeat(frameMs); break;
+    case MusicStyle::Meter: drawMusicMeter(frameMs); break;
+    default: drawMusicNotes(frameMs); break;
+  }
+}
+
 // Party: a fast rainbow, with white sparks on every note. Only a few LEDs flash at a
 // time on purpose: the whole tie strobing could be unpleasant or trigger seizures.
 void drawParty(uint32_t now, uint32_t frameMs) {
@@ -257,9 +557,8 @@ void drawParty(uint32_t now, uint32_t frameMs) {
   const float fade = expf(-(float)frameMs / 120.0f);
   for (float &level : musicLevel) level *= fade;
 
-  const AudioNote note = audioLatestNote();
-  if (note.number != lastNoteNumber) {
-    lastNoteNumber = note.number;
+  AudioNote note;
+  if (newNote(note)) {
     for (int n = 0; n < SPARKS; n++) musicLevel[random8(NUM_LEDS)] = 1.0f;
   }
 
@@ -311,6 +610,99 @@ void drawFinale(uint32_t now, uint32_t frameMs) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Tricks. `elapsed` runs from 0 to `duration`, in milliseconds.
+// ---------------------------------------------------------------------------
+
+// Golden light pours down from the star.
+void drawStartup(uint32_t elapsed, uint32_t duration) {
+  const float front = elapsed * 165.0f / duration;
+  for (int i = 0; i < NUM_LEDS; i++) {
+    const float behind = front - LED_MAP[i].y;
+    leds[i] = CRGB::Black;
+    if (behind < 0.0f) continue;
+    const float cooled = min(1.0f, behind / 35.0f);
+    leds[i] = dimmed(blend(CRGB(CRGB::White), CRGB(255, 140, 30), toLevel(cooled)),
+                     255 - (uint8_t)(cooled * 150.0f));
+  }
+}
+
+// A blue wave from the bottom up.
+void drawHello(uint32_t elapsed, uint32_t duration) {
+  const float y = 120.0f - elapsed * 150.0f / duration;
+  for (int i = 0; i < NUM_LEDS; i++) {
+    leds[i] = dimmed(CRGB(0, 110, 255), toLevel(closeness(LED_MAP[i].y - y, 28.0f)));
+  }
+}
+
+// A beam sweeps up and down, faster and faster, red and green in turn. Then a moment of
+// darkness with only the star left.
+void drawScan(uint32_t elapsed, uint32_t duration, uint32_t frameMs) {
+  constexpr uint32_t SUSPENSE_MS = 400;
+  const float fade = expf(-(float)frameMs / 110.0f);
+  for (float &level : musicLevel) level *= fade;
+
+  const float seconds = elapsed / 1000.0f;
+  const float sweeps = 0.9f * seconds + 0.28f * seconds * seconds;  // up and down = 1
+  const float y = 50.0f - 50.0f * cosf(TWO_PI * sweeps);
+  const bool isOver = elapsed + SUSPENSE_MS >= duration;
+  const CRGB colour = (int)(sweeps * 2.0f) % 2 == 0 ? CRGB(255, 20, 0) : CRGB(20, 255, 0);
+  for (int i = 0; i < NUM_LEDS; i++) {
+    if (!isOver) musicLevel[i] = max(musicLevel[i], closeness(LED_MAP[i].y - y, 17.0f));
+    leds[i] = dimmed(colour, toLevel(musicLevel[i]));
+  }
+  if (isOver) leds[0] = CRGB(200, 170, 120);
+}
+
+// Green rises from the bottom, then gold sparks and a golden star.
+void drawNice(uint32_t elapsed, uint32_t duration, uint32_t frameMs) {
+  constexpr uint32_t RISE_MS = 600;
+  constexpr uint32_t FADE_OUT_MS = 700;
+  const float fade = expf(-(float)frameMs / 260.0f);
+  const float front = elapsed * 115.0f / RISE_MS;
+  const uint32_t left = duration - elapsed;
+  const uint8_t strength = left < FADE_OUT_MS ? left * 255 / FADE_OUT_MS : 255;
+
+  for (int i = 0; i < NUM_LEDS; i++) {
+    musicLevel[i] *= fade;
+    if (elapsed > RISE_MS && random16(700) < frameMs) musicLevel[i] = 1.0f;
+    const bool isReached = 100 - LED_MAP[i].y <= front;
+    leds[i] = isReached ? CRGB(0, 150 + scale8(sin8(elapsed / 5 + i * 40), 70), 15) : CRGB(0, 0, 0);
+    if (LED_MAP[i].group == STAR && isReached) leds[i] = CRGB(255, 190, 40);
+    nblend(leds[i], CRGB(255, 200, 90), toLevel(musicLevel[i]));
+    leds[i].nscale8(strength);
+  }
+}
+
+// Three slow red pulses, then the glow dies like a piece of coal.
+void drawNaughty(uint32_t elapsed, uint32_t duration) {
+  constexpr uint32_t PULSE_MS = 1100;  // slow on purpose, fast red flashing is unpleasant
+  constexpr uint32_t PULSES_MS = 3 * PULSE_MS;
+  for (int i = 0; i < NUM_LEDS; i++) {
+    if (elapsed < PULSES_MS) {
+      const float pulse = 0.5f - 0.5f * cosf(TWO_PI * elapsed / PULSE_MS);
+      leds[i] = CRGB(30 + (uint8_t)(pulse * 225.0f), 0, 0);
+    } else {
+      const float left = (float)(duration - elapsed) / (duration - PULSES_MS);
+      const uint8_t flicker = inoise8(i * 900, elapsed);
+      leds[i] = dimmed(CRGB(150, 22, 0), toLevel(left * flicker / 190.0f));
+    }
+  }
+}
+
+// The lights go out from the bottom up, from green to red, with a pulse every second.
+// The star is the last one.
+void drawCountdown(uint32_t elapsed, uint32_t duration) {
+  const uint32_t left = duration - elapsed;
+  const int lit = (left * NUM_LEDS + duration - 1) / duration;
+  const uint8_t hue = left * 96 / duration;
+  const uint8_t level = 255 - min<uint32_t>(elapsed % 1000, 800) * 170 / 800;
+  for (int i = 0; i < NUM_LEDS; i++) {
+    leds[i] = i < lit ? CRGB(CHSV(hue, 255, level)) : CRGB(0, 0, 0);
+  }
+  if (lit > 0) leds[0] = dimmed(CRGB(255, 220, 170), level);
+}
+
 // Test: current LED white, earlier ones dim green, in chain order.
 void drawWalk(uint32_t now) {
   const int current = ((now - walkStartMs) / WALK_STEP_MS) % NUM_LEDS;
@@ -328,9 +720,21 @@ void followMusic(uint32_t now) {
   const int song = audioCurrentSong();
   if (song != lastSong) {
     showMusic = song >= 0;
-    if (showMusic) showFinale = false;  // a new song cuts the old finale short
+    if (showMusic) {
+      showFinale = false;  // a new song cuts the old finale short
+      musicStyle = (MusicStyle)(((int)musicStyle + 1) % (int)MusicStyle::Count);
+    }
   }
   lastSong = song;
+
+  // Notes without a song are played live on the phone.
+  static uint32_t lastNote = 0;
+  const uint32_t note = audioLatestNote().number;
+  if (note != lastNote && song < 0) {
+    lastKeyMs = now;
+    hasPlayedKeys = true;
+  }
+  lastNote = note;
 
   const uint32_t finale = audioFinaleCount();
   if (finale != lastFinale) {
@@ -338,6 +742,88 @@ void followMusic(uint32_t now) {
     finaleStartMs = now;
   }
   lastFinale = finale;
+}
+
+// ---------------------------------------------------------------------------
+// Scenes: what is showing right now. When it changes, the old picture fades into the new.
+// ---------------------------------------------------------------------------
+
+enum Scene {
+  SCENE_OFF, SCENE_WALK, SCENE_FINALE, SCENE_PARTY, SCENE_MUSIC, SCENE_KEYS,
+  SCENE_TRICK = 100,    // + Trick
+  SCENE_PATTERN = 200,  // + Pattern
+};
+
+int currentScene(uint32_t now) {
+  constexpr uint32_t KEYS_MS = 2500;
+  constexpr uint32_t MIX_EACH_MS = 20000;
+
+  if (showWalk) return SCENE_WALK;
+  if (trick != Trick::None) return SCENE_TRICK + (int)trick;
+  if (!isOn) return SCENE_OFF;
+  if (showFinale) return SCENE_FINALE;
+  if (showMusic) return audioCurrentSong() == audioPartySong() ? SCENE_PARTY : SCENE_MUSIC;
+  if (hasPlayedKeys && now - lastKeyMs < KEYS_MS) return SCENE_KEYS;
+  if (pattern == Pattern::Mix) {
+    return SCENE_PATTERN + (now / MIX_EACH_MS) % (int)Pattern::Colour;
+  }
+  return SCENE_PATTERN + (int)pattern;
+}
+
+uint32_t fadeTime(int scene) {
+  if (scene >= SCENE_PATTERN) return 800;
+  if (scene >= SCENE_TRICK) return 120;
+  switch (scene) {
+    case SCENE_WALK: return 0;
+    case SCENE_OFF: return 500;
+    default: return 200;
+  }
+}
+
+void drawPattern(Pattern which, uint32_t now, uint32_t frameMs) {
+  switch (which) {
+    case Pattern::Snow: drawSnow(frameMs); break;
+    case Pattern::Wave: drawWave(now); break;
+    case Pattern::Calm: drawCalm(now); break;
+    case Pattern::Sparkle: drawSparkle(frameMs); break;
+    case Pattern::Candy: drawCandy(now); break;
+    case Pattern::Chase: drawChase(now); break;
+    case Pattern::Rainbow: drawRainbow(now); break;
+    case Pattern::Aurora: drawAurora(now); break;
+    case Pattern::Fire: drawFire(now); break;
+    case Pattern::Fireflies: drawFireflies(now, frameMs); break;
+    case Pattern::Ripple: drawRipple(now); break;
+    case Pattern::Fireworks: drawFireworks(now); break;
+    case Pattern::Colour: drawColour(now); break;
+    default: drawTwinkle(now); break;
+  }
+}
+
+void drawTrick(uint32_t now, uint32_t frameMs) {
+  const uint32_t elapsed = max<int32_t>(0, now - trickStartMs);
+  switch (trick) {
+    case Trick::Startup: drawStartup(elapsed, trickMs); break;
+    case Trick::Hello: drawHello(elapsed, trickMs); break;
+    case Trick::Scan: drawScan(elapsed, trickMs, frameMs); break;
+    case Trick::Nice: drawNice(elapsed, trickMs, frameMs); break;
+    case Trick::Naughty: drawNaughty(elapsed, trickMs); break;
+    case Trick::Countdown: drawCountdown(elapsed, trickMs); break;
+    case Trick::Fireworks: drawFireworks(now); break;
+    case Trick::None: break;
+  }
+}
+
+void drawScene(int scene, uint32_t now, uint32_t frameMs) {
+  if (scene >= SCENE_PATTERN) return drawPattern((Pattern)(scene - SCENE_PATTERN), now, frameMs);
+  if (scene >= SCENE_TRICK) return drawTrick(now, frameMs);
+  switch (scene) {
+    case SCENE_WALK: drawWalk(now); break;
+    case SCENE_FINALE: drawFinale(now, frameMs); break;
+    case SCENE_PARTY: drawParty(now, frameMs); break;
+    case SCENE_MUSIC: drawMusic(now, frameMs); break;
+    case SCENE_KEYS: drawMusicNotes(frameMs); break;
+    default: fill_solid(leds, NUM_LEDS, CRGB::Black); break;
+  }
 }
 
 }  // namespace
@@ -357,28 +843,46 @@ void ledsUpdate(uint32_t now) {
 
   followMusic(now);
 
-  if (!isOn) {
-    fill_solid(leds, NUM_LEDS, CRGB::Black);
-  } else if (showWalk) {
-    drawWalk(now);
-  } else if (showFinale) {
-    drawFinale(now, frameMs);
-  } else if (showMusic && audioCurrentSong() == audioPartySong()) {
-    drawParty(now, frameMs);
-  } else if (showMusic) {
-    drawMusic(frameMs);
-  } else {
-    switch (pattern) {
-      case Pattern::Snow: drawSnow(frameMs); break;
-      case Pattern::Wave: drawWave(now); break;
-      case Pattern::Calm: drawCalm(now); break;
-      default: drawTwinkle(now); break;
-    }
+  // `now` can be slightly older than a trick that has just been started.
+  const int32_t trickElapsed = now - trickStartMs;
+  if (trick != Trick::None && trickElapsed >= (int32_t)trickMs) trick = Trick::None;
+
+  static CRGB oldPicture[NUM_LEDS];
+  static int lastScene = SCENE_OFF;
+  static uint32_t fadeStartMs = 0;
+  const int scene = currentScene(now);
+  if (scene != lastScene) {
+    memcpy(oldPicture, leds, sizeof(leds));
+    fadeStartMs = now;
+    lastScene = scene;
+  }
+  drawScene(scene, now, frameMs);
+  const uint32_t fadeMs = fadeTime(scene);
+  const uint32_t fading = now - fadeStartMs;
+  if (fading < fadeMs) {
+    const uint8_t amount = fading * 255 / fadeMs;
+    for (int i = 0; i < NUM_LEDS; i++) leds[i] = blend(oldPicture[i], leds[i], amount);
   }
 
   const CRGB heartbeat = isHealthy ? CRGB(0, 0, 80) : CRGB(80, 0, 0);
   onboardLed[0] = (now % 1000 < 100) ? heartbeat : CRGB(CRGB::Black);
   FastLED.show();
+}
+
+void ledsStartTrick(Trick newTrick, uint32_t durationMs) {
+  showWalk = false;
+  trick = newTrick;
+  trickStartMs = millis();
+  trickMs = durationMs;
+  for (float &level : musicLevel) level = 0.0f;
+}
+
+Trick ledsTrick() { return trick; }
+
+void ledsSetColour(uint32_t rgb) { chosenColour = CRGB(rgb); }
+
+uint32_t ledsColour() {
+  return ((uint32_t)chosenColour.r << 16) | (chosenColour.g << 8) | chosenColour.b;
 }
 
 void ledsNextPattern() {
@@ -422,9 +926,14 @@ void ledsToggleWalk() {
   walkStartMs = millis();
 }
 
+uint32_t ledsShown(int led) {
+  return ((uint32_t)leds[led].r << 16) | (leds[led].g << 8) | leds[led].b;
+}
+
 const char *ledsPatternName() {
-  if (!isOn) return "off";
   if (showWalk) return "walk test";
+  if (trick != Trick::None) return "trick";
+  if (!isOn) return "off";
   if (showFinale) return "finale";
   if (showMusic) return audioCurrentSong() == audioPartySong() ? "party" : "music";
   return PATTERN_NAMES[(int)pattern];

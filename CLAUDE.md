@@ -113,9 +113,10 @@ switch is sunk into it) and `disc.stl` (flat disc on the plunger, 0.5 mm in fron
 Default 16 mm, minimum 14 mm. Don't stretch the satin over the disc, or the button may stay
 pressed. Use two diagonal pins.
 
-Button functions: short press = play next song, or stop if one is playing; hold 1 s = next
-light pattern; five quick presses = secret party mode (Carol of the Bells, speeding up, with
-fast rainbow lights). Volume and the rest on the phone.
+Button functions: short press = play next song, or stop if one is playing (or naughty or nice, if
+chosen on the phone); two quick presses = naughty or nice; three = countdown; five = secret party
+mode (Carol of the Bells, speeding up, with fast rainbow lights); hold 1 s = next light pattern.
+Volume and the rest on the phone.
 
 ## Box
 
@@ -194,6 +195,9 @@ PlatformIO, Arduino framework. Build config is in `platformio.ini` (env `supermi
 - This is newer than the core 2.x that most online examples target. For audio, use the
   core's `ESP_I2S` library; the old `driver/i2s.h` API is not in this core.
 - Include `<Arduino.h>` explicitly; FastLED no longer pulls it in.
+- Settings are written to flash 4 s after the last change, never during a song: the write pauses
+  the program.
+- `f` on the serial monitor prints the colours on all LEDs, to check patterns without seeing them.
 - FastLED drives the WS2812 chain through RMT here, which leaves I2S free for audio.
 - The MAX98357A only accepts 8, 16, 32, 44.1, 48, 88.2 and 96 kHz (not 22.05 or 24 kHz).
   We use 44.1 kHz, 16-bit stereo with the same signal on both channels.
@@ -214,8 +218,11 @@ Structure:
 |---|---|
 | `src/main.cpp` | Setup and main loop |
 | `src/config.h` | Pins, LED count, power cap, defaults |
-| `src/leds.*` | LED mapping, groups, animations |
-| `src/audio.*` | I2S output, melody playback |
+| `src/leds.*` | LED mapping, groups, patterns, music lights, cross-fades |
+| `src/audio.*` | I2S output, synthesizer, melody playback, sound effects |
+| `src/songs.h` | The songs and sound effects as note lists, with chords |
+| `src/tricks.*` | Party tricks: naughty or nice, countdown, start-up show |
+| `src/settings.*` | Remembers volume, brightness, pattern, colour and the nose setting in flash |
 | `src/power.*` | On/off switch: deep sleep while off |
 | `src/remote.*` | Bluetooth LE remote (Nordic UART). Not `ble.h`: Windows confuses it with the library's `BLE.h` |
 | `web/` | Phone page (Web Bluetooth): `index.html`, `app.js`, `sw.js` (offline copy), manifest, icons |
@@ -223,8 +230,9 @@ Structure:
 Phone page: plain HTML/JS, no build step. Try it on the laptop with
 `python -m http.server 8123 --bind 127.0.0.1 --directory web`, then open `http://localhost:8123` in Chrome. Web
 Bluetooth only works on `localhost` or https, so the phone needs the published page. It sends the
-same commands as the serial monitor; `s` makes the tie send `@songs`, `@patterns` and `@state`
-lines (format in `main.cpp`). The page shows volume in percent of the 50 % cap.
+same commands as the serial monitor; `s` makes the tie send `@songs`, `@patterns`, `@state`
+and `@more` lines (format in `main.cpp`). Keep `@state` at six numbers: phones show a saved older
+copy of the page first, and that one only accepts six. The page shows volume in percent of the 50 % cap.
 
 Repository: public, https://github.com/Lennhager/christmas-tie. Pushing a change in `web/` to main
 publishes it at https://lennhager.github.io/christmas-tie/ (`.github/workflows/pages.yml`). Commits
@@ -256,23 +264,26 @@ Hardware:
 
 Code:
 
-1. LED mapping table and group animations.
+1. [done] LED mapping table and group animations.
 2. [done] Audio: synthesized melody over I2S first; consider WAV/MP3 from LittleFS later.
 3. Phone control over Bluetooth LE (Anton has an Android phone; BLE leaves the phone's internet alone):
    a. [done] Text commands over the UART service, tested with Adafruit's Bluefruit Connect app.
    b. [done] Web Bluetooth page for Chrome on GitHub Pages, installable and working offline: songs,
       pattern, volume, brightness, lights on/off.
-4. Optional: low-battery warning (e.g. dim red blink on the star), lights synced to music.
+4. [done] Lights synced to music, more songs and patterns, party tricks, saved settings.
+5. Optional: low-battery warning (e.g. dim red blink on the star), once the 1000C is in.
 
 ## Status
 
-**Now (2026-12-17):** all 30 LEDs work in the chain test, on USB power. Power work waits for
+**Now (2026-12-18):** all 30 LEDs work in the chain test, on USB power. Power work waits for
 the 1000C. Amp and speaker work on USB power, also together with the LED walk. The long
 cable and both connectors are wired, and the speaker test still runs fine through them.
 The capacitors in the tie are fitted. The phone page
 on GitHub Pages controls the tie from Anton's phone. Next: wire and test the nose button.
+The firmware has ten songs, 15 light patterns, party tricks and saved settings.
 Left in the tie: nose button (later).
-Not recorded as tested yet: PowerBoost/battery, nose button.
+Not recorded as tested yet: PowerBoost/battery, nose button, and the new songs, lights and phone
+page by eye and ear (see the last log entry).
 
 Log:
 
@@ -337,6 +348,12 @@ Log:
   sleep; on = normal start. Uploaded. Sleeps when off and starts when slid on
   (audio and Bluetooth OK). Switching off during a song works too. Not recorded as tested
   on a power bank, which may shut itself down while the tie is off.
+- 2026-12-18: Big firmware update: eight more songs, chords and sleigh bells under the melody, eleven
+  more light patterns, four ways for the lights to follow a song, cross-fades, naughty or nice,
+  countdown, phone piano, start-up show, play all, saved settings. New controls on the phone page.
+  Tested over USB: all commands answer, no crashes, 0 failed audio writes, peak audio load 34 %, and the
+  LED colours read back from the tie look right. The page was tested against a simulated tie. Nobody
+  has seen or heard it on the tie yet, and the new button presses need the nose button.
 
 ## Open questions
 
@@ -346,6 +363,7 @@ Log:
   (28 mm wide, 7 mm thick) next to the speaker?
 - `LED_MAP` in `leds.cpp` splits the antlers at x = 50. Does that match the printed tie? (Bulb
   colours need no matching: the LEDs cover the printed bulbs.)
-- More melodies than Jingle Bells and We Wish You a Merry Christmas? Synthesized, as note
-  lists in `audio.cpp`. Rudolph is under copyright: Anton would enter the notes from sheet music.
+- Do all ten songs sound right? The notes were checked against printed sources where possible, but
+  nobody has listened to the new ones yet. Rudolph is under copyright: Anton would enter the notes
+  from sheet music, in `songs.h`.
 - Bluetooth PIN? Now anyone nearby can connect when no phone is connected.

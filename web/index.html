@@ -35,8 +35,12 @@ h1{margin:0;font-size:26px;line-height:1.1}
 .controls{width:100%;max-width:592px;margin:0 auto;padding:22px 16px max(28px,env(safe-area-inset-bottom));display:grid;gap:24px;align-content:start}
 .controls[inert]{opacity:.4}
 h2{margin:0 0 8px;font-size:18px}
-.songs{display:grid;gap:8px}
-.songs button{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;min-height:54px}
+h3{margin:0;font-size:16px}
+.songs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.songs button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;min-height:56px;
+  padding:8px 12px;font-size:15px;line-height:1.25}
+.songs button span:first-child{overflow-wrap:anywhere}
+.songs button:last-child:nth-child(odd){grid-column:1/-1}
 .songs button span:last-child{color:var(--soft)}
 .songs [aria-pressed=true]{background:var(--bright);color:#fff;font-weight:700}
 .songs [aria-pressed=true] span:last-child{color:#fff}
@@ -46,14 +50,31 @@ h2{margin:0 0 8px;font-size:18px}
 #patterns [aria-pressed=true]{background:var(--ink);color:#2a0a10;font-weight:700}
 .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .head h2{margin:0}
-#lights{min-width:108px}
-#lights[aria-pressed=true]{background:var(--ink);color:#2a0a10;font-weight:700}
+#lights,#playAll,.card .head button{min-width:108px}
+#lights[aria-pressed=true],#playAll[aria-pressed=true],.choice [aria-pressed=true]{background:var(--ink);color:#2a0a10;font-weight:700}
+.card{background:#1f181a;border-radius:16px;padding:14px;margin-top:8px}
+.card .hint{margin:0 0 12px}
+.card .head button{background:var(--bright);color:#fff;font-weight:700}
+.choice{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.choice button{padding:8px 4px;font-size:15px}
+.small{margin:0 0 6px;font-size:15px;color:var(--soft)}
+.choice + .small{margin-top:14px}
+select{font:inherit;color:inherit;width:100%;min-height:48px;padding:0 12px;border:0;border-radius:12px;background:var(--raised)}
+#colourRow{margin-top:12px;align-items:center;font-size:16px}
+#colourRow[hidden]{display:none}
+#colour{width:108px;height:48px;padding:4px;border:0;border-radius:12px;background:var(--raised)}
+.piano{position:relative;display:flex;gap:3px;height:150px;touch-action:none;user-select:none;-webkit-user-select:none}
+.piano button{min-height:0;padding:0;border-radius:0 0 8px 8px;touch-action:none}
+.piano .white{flex:1;background:#f4ece6}
+.piano .black{position:absolute;top:0;width:6.6%;height:58%;background:#0c090b;box-shadow:0 0 0 2px var(--black)}
+.piano button.down{background:var(--bright);filter:none}
 label{display:flex;justify-content:space-between;font-weight:700;font-size:18px}
 output{font-weight:400;color:var(--soft)}
 input[type=range]{width:100%;height:48px;margin:0;accent-color:var(--bright);display:block;touch-action:pan-y}
 .hint{margin:8px 0 0;color:var(--soft);font-size:14px}
 @media(min-width:820px){
   main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .top{position:sticky;top:0;height:100vh}
   .bar{margin-top:8px}.tie{width:min(100%,460px,66vh);margin-top:auto}
   .controls{align-content:center}
 }
@@ -95,16 +116,43 @@ input[type=range]{width:100%;height:48px;margin:0;accent-color:var(--bright);dis
   </section>
 
   <section class="controls" id="controls" inert>
-    <div><h2>Songs</h2><div class="songs" id="songs"></div></div>
     <div>
-      <div class="head"><h2>Lights</h2><button id="lights" aria-pressed="true">On</button></div>
-      <div id="patterns"></div>
-      <p class="hint">During a song the lights follow the music. Pick a pattern to take over.</p>
+      <div class="head"><h2>Songs</h2><button id="playAll" aria-pressed="false">Play all</button></div>
+      <div class="songs" id="songs"></div>
     </div>
     <div><label for="volume">Volume <output id="volumeText"></output></label>
       <input type="range" id="volume" min="0" max="50" value="20"></div>
+    <div>
+      <div class="head"><h2>Lights</h2><button id="lights" aria-pressed="true">On</button></div>
+      <div id="patterns"></div>
+      <label id="colourRow" for="colour" hidden>Colour <input type="color" id="colour" value="#ff3c00"></label>
+      <p class="hint">During a song the lights follow the music. Pick a pattern to take over.</p>
+    </div>
     <div><label for="brightness">Brightness <output id="brightnessText"></output></label>
       <input type="range" id="brightness" min="5" max="100" value="24"></div>
+    <div>
+      <h2>Party tricks</h2>
+      <div class="card">
+        <div class="head"><h3>Naughty or nice</h3><button id="judge">Start</button></div>
+        <p class="hint">The lights scan someone, then turn green or red.</p>
+        <p class="small" id="verdictLabel">Next verdict (only you can see this)</p>
+        <div class="choice" id="verdict" role="group" aria-labelledby="verdictLabel">
+          <button>Random</button><button>Nice</button><button>Naughty</button></div>
+        <p class="small" id="noseLabel">A press on the nose</p>
+        <div class="choice" id="noseJob" role="group" aria-labelledby="noseLabel">
+          <button>Plays songs</button><button>Judges</button></div>
+      </div>
+      <div class="card">
+        <div class="head"><h3>Countdown</h3><button id="countdown">Start</button></div>
+        <p class="hint">Ten seconds, then fireworks and a song.</p>
+        <select id="finalSong" aria-label="Song after the countdown"></select>
+      </div>
+    </div>
+    <div>
+      <h2>Piano</h2>
+      <div class="piano" id="piano"></div>
+      <p class="hint">Plays on the tie. Every note lights up.</p>
+    </div>
   </section>
 </main>
 <script src="app.js"></script>

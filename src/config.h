@@ -6,6 +6,7 @@
 #define ONBOARD_LED_PIN 21
 #define NUM_LEDS 30
 #define START_BRIGHTNESS_PERCENT 24
+#define MIN_START_BRIGHTNESS_PERCENT 8  // for a remembered brightness
 // 300 mA while powered from a PC USB port. Final build on battery: 500 mA.
 #define LED_MAX_MA 300
 
