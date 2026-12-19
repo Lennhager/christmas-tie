@@ -1,6 +1,6 @@
 // Light-up Christmas tie: songs, LED patterns, party tricks and the nose button.
 //
-// Nose button (GPIO6 to GND):
+// Nose button (GPIO12 to GND):
 //   short press      play the next song, or stop if one is playing. Or naughty or nice, if
 //                    that is chosen with "m1"
 //   2 quick presses  naughty or nice

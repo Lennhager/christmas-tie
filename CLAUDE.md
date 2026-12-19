@@ -105,8 +105,8 @@ Rules:
 - Keep the B GND separate from the LED GND inside the tie; they meet in the box.
 - Switch the power off before plugging or unplugging A.
 
-Nose button: normally open, between the button wire and B GND. In the box: 1 kΩ in series
-to GPIO6, and 100 nF from GPIO6 to GND (static and noise from the 80 cm cable). Uses
+Nose button: normally open, between the button wire and B GND. In the box: 330 Ω in series
+to GPIO12, and 100 nF from GPIO12 to GND (static and noise from the 80 cm cable). Uses
 `INPUT_PULLUP`, so pressed = LOW. Debounce in software as well.
 
 Printed parts: `hardware/nose_button/nose_button.py <width of the moving part>` writes `holder.stl`
@@ -116,7 +116,8 @@ same eight holes). Default 16 mm, minimum 14 mm. Together 28 mm wide and 7.8 mm 
 - The button is one flat piece: a ring, three thin arms that bend, and a middle that rests lightly
   on the switch. Flat side towards the satin. Nothing is glued to the switch: a glued disc comes
   loose, because every press beside the middle levers it off.
-- Keep superglue away from the arms; it creeps into the gaps and locks them.
+- Keep superglue away from the arms and the switch. It creeps into the gaps and locks the arms, and the
+  first switch stopped working because it got inside.
 - If the switch stays pressed, raise `GAP` in the script by 0.2. If it needs a hard push, lower it by 0.2.
 - Don't stretch the satin over the button, or it may stay pressed. Use two diagonal pins.
 
@@ -149,13 +150,13 @@ Outside 77.5 x 45.6 x 24.6 mm. The first printed box (27.9 mm high) is in git: c
 | 2 | On/off slide switch to GND (`INPUT_PULLUP`, low = closed = off) |
 | 4 | LED data → 74AHCT125 4A (pin 12); 4Y (pin 11) → 330 Ω → first LED DIN |
 | 5 | PowerBoost LBO via diode (input, low = battery low), optional, not wired |
-| 6 | Nose button via 1 kΩ (`INPUT_PULLUP`, low = pressed), not wired |
 | 7 | I2S DOUT → MAX98357A DIN |
 | 8 | I2S BCLK → MAX98357A BCLK |
 | 9 | I2S LRCLK/WS → MAX98357A LRC |
+| 12 | Nose button via 330 Ω (`INPUT_PULLUP`, low = pressed) |
 
 - Avoid strapping pins: GPIO0, 3, 45, 46. GPIO21 is taken by the onboard LED.
-- GPIO4, 7, 8 and 9 are as wired (2026-12-17).
+- GPIO4, 7, 8 and 9 are as wired (2026-12-17), GPIO2 and 12 too (2026-12-18). GPIO6 is free.
 - 74AHCT125 uses buffer 4: 4OE (pin 13) → GND. Unused buffers 1–3: A inputs (pins 2, 5,
   9) → GND, OE pins (1, 4, 10) → VCC.
 
@@ -282,15 +283,16 @@ Code:
 
 ## Status
 
-**Now (2026-12-18):** all 30 LEDs work in the chain test, on USB power. Power work waits for
+**Now (2026-12-19):** all 30 LEDs work in the chain test, on USB power. Power work waits for
 the 1000C. Amp and speaker work on USB power, also together with the LED walk. The long
 cable and both connectors are wired, and the speaker test still runs fine through them.
 The capacitors in the tie are fitted. The phone page
-on GitHub Pages controls the tie from Anton's phone. Next: print `button.stl` and test the nose button.
+on GitHub Pages controls the tie from Anton's phone. The nose button works. Next: print `button.stl`
+and fit the button behind the satin.
 The firmware has ten songs, 15 light patterns, party tricks and saved settings.
-Left in the tie: nose button (later).
-Not recorded as tested yet: PowerBoost/battery, nose button, and the new songs, lights and phone
-page by eye and ear (see the last log entry).
+Left in the tie: fitting the nose button.
+Not recorded as tested yet: PowerBoost/battery, and the new songs, light patterns and phone page by
+eye and ear (see the big firmware update in the log).
 
 Log:
 
@@ -361,10 +363,14 @@ Log:
   Tested over USB: all commands answer, no crashes, 0 failed audio writes, peak audio load 34 %, and the
   LED colours read back from the tie look right. The page was tested against a simulated tie. Nobody
   has seen or heard it on the tie yet, and the new button presses need the nose button.
+- 2026-12-18: Nose button on GPIO12 instead of GPIO6. Firmware uploaded, and the idle button reads
+  as not pressed. No press seen yet.
 - 2026-12-19: The printed disc does not stay on the switch, even with superglue. New one-piece button with
   three spring arms replaces it; `holder.stl` is unchanged, so the printed holder still fits.
   Calculated: clicks at about 1.8 N in the middle and 2.2 N 5 mm beside it, with the switch up to
   0.4 mm too high or 0.2 mm too low. Slices without errors for the X1 Carbon. Not printed yet.
+- 2026-12-19: Nose button works. The first switch had superglue inside it; Anton swapped it, so the
+  wiring and the GPIO12 firmware were fine. All presses work: one, two, three, five and hold.
 
 ## Open questions
 

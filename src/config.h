@@ -29,7 +29,7 @@
 #define POWER_SWITCH_DEBOUNCE_MS 50
 
 // --- Nose button (to GND, pressed = LOW) ---
-#define BUTTON_PIN 6
+#define BUTTON_PIN 12
 #define BUTTON_DEBOUNCE_MS 30
 #define BUTTON_HOLD_MS 1000
 // Presses closer together than this are counted as one series.
