@@ -28,6 +28,7 @@ the trouser pocket, with an ~80 cm cable up to the tie.
 | Upload (ask first) | `pio run -t upload` |
 | Serial monitor | `pio device monitor` |
 | Rebuild the 3D-printed box | `~/.venvs/cad/Scripts/python.exe hardware/box/box.py` |
+| Rebuild the nose button | `~/.venvs/cad/Scripts/python.exe hardware/nose_button/nose_button.py` |
 
 If upload fails: hold BOOT, tap RST, release BOOT, retry.
 
@@ -108,10 +109,16 @@ Nose button: normally open, between the button wire and B GND. In the box: 1 kΩ
 to GPIO6, and 100 nF from GPIO6 to GND (static and noise from the 80 cm cable). Uses
 `INPUT_PULLUP`, so pressed = LOW. Debounce in software as well.
 
-Printed holder: `hardware/nose_button/nose_button.py <disc diameter>` writes `holder.stl` (the
-switch is sunk into it) and `disc.stl` (flat disc on the plunger, 0.5 mm in front of the holder).
-Default 16 mm, minimum 14 mm. Don't stretch the satin over the disc, or the button may stay
-pressed. Use two diagonal pins.
+Printed parts: `hardware/nose_button/nose_button.py <width of the moving part>` writes `holder.stl`
+(the switch is sunk into it) and `button.stl` (lies on the front of the holder, sewn on through the
+same eight holes). Default 16 mm, minimum 14 mm. Together 28 mm wide and 7.8 mm thick.
+
+- The button is one flat piece: a ring, three thin arms that bend, and a middle that rests lightly
+  on the switch. Flat side towards the satin. Nothing is glued to the switch: a glued disc comes
+  loose, because every press beside the middle levers it off.
+- Keep superglue away from the arms; it creeps into the gaps and locks them.
+- If the switch stays pressed, raise `GAP` in the script by 0.2. If it needs a hard push, lower it by 0.2.
+- Don't stretch the satin over the button, or it may stay pressed. Use two diagonal pins.
 
 Button functions: short press = play next song, or stop if one is playing (or naughty or nice, if
 chosen on the phone); two quick presses = naughty or nice; three = countdown; five = secret party
@@ -279,7 +286,7 @@ Code:
 the 1000C. Amp and speaker work on USB power, also together with the LED walk. The long
 cable and both connectors are wired, and the speaker test still runs fine through them.
 The capacitors in the tie are fitted. The phone page
-on GitHub Pages controls the tie from Anton's phone. Next: wire and test the nose button.
+on GitHub Pages controls the tie from Anton's phone. Next: print `button.stl` and test the nose button.
 The firmware has ten songs, 15 light patterns, party tricks and saved settings.
 Left in the tie: nose button (later).
 Not recorded as tested yet: PowerBoost/battery, nose button, and the new songs, lights and phone
@@ -354,13 +361,17 @@ Log:
   Tested over USB: all commands answer, no crashes, 0 failed audio writes, peak audio load 34 %, and the
   LED colours read back from the tie look right. The page was tested against a simulated tie. Nobody
   has seen or heard it on the tie yet, and the new button presses need the nose button.
+- 2026-12-19: The printed disc does not stay on the switch, even with superglue. New one-piece button with
+  three spring arms replaces it; `holder.stl` is unchanged, so the printed holder still fits.
+  Calculated: clicks at about 1.8 N in the middle and 2.2 N 5 mm beside it, with the switch up to
+  0.4 mm too high or 0.2 mm too low. Slices without errors for the X1 Carbon. Not printed yet.
 
 ## Open questions
 
 - Box: solder the S3-Zero and amp without sockets to save about 8 mm more? Recommended: not before
   24 December. The amp sits partly above the 74AHCT125, so it would have to move too.
-- Does the 16 mm button disc suit the printed nose, and is there room behind it for the holder
-  (28 mm wide, 7 mm thick) next to the speaker?
+- Does the 16 mm moving part suit the printed nose, and is there room behind it for the holder with
+  the button on (28 mm wide, 7.8 mm thick) next to the speaker?
 - `LED_MAP` in `leds.cpp` splits the antlers at x = 50. Does that match the printed tie? (Bulb
   colours need no matching: the LEDs cover the printed bulbs.)
 - Do all ten songs sound right? The notes were checked against printed sources where possible, but
